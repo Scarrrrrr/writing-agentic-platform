@@ -1,0 +1,36 @@
+from datetime import datetime
+from uuid import UUID
+
+from pydantic import BaseModel, Field
+
+
+class OutlineUpsert(BaseModel):
+    title: str = Field(..., min_length=1, max_length=200)
+    content: str | None = None
+    structure: list[dict] | None = None
+
+
+class OutlineResponse(BaseModel):
+    id: UUID
+    novel_id: UUID
+    title: str
+    content: str | None = None
+    structure: dict | None = None
+    version: int
+    is_active: bool
+    created_at: datetime
+    updated_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class OutlineVersionResponse(BaseModel):
+    id: UUID
+    outline_id: UUID
+    version: int
+    content: str
+    structure: dict | None = None
+    change_note: str | None = None
+    created_at: datetime | None = None
+
+    model_config = {"from_attributes": True}

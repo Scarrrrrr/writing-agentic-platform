@@ -1,0 +1,167 @@
+import asyncio
+import json
+import uuid
+from datetime import datetime, timezone
+
+import structlog
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.exceptions import NotFoundException, ValidationException
+from app.models.chapter import Chapter, ChapterStatus, ChapterVersion
+from app.models.generation import GenerationTask, TaskStatus
+from app.schemas.generation import GenerateRequest
+
+logger = structlog.get_logger()
+
+
+class GenerationService:
+    def __init__(self, db: AsyncSession):
+        self.db = db
+
+    async def create_task(
+        self, novel_id: str, chapter_id: str, data: GenerateRequest
+    ) -> GenerationTask:
+        # Verify chapter exists
+        result = await self.db.execute(
+            select(Chapter).where(Chapter.id == uuid.UUID(chapter_id))
+        )
+        chapter = result.scalar_one_or_none()
+        if not chapter:
+            raise NotFoundException("Chapter", chapter_id)
+
+        # Determine nodes based on mode
+        if data.mode == "full":
+            nodes = ["load_context", "expand_outline", "write_draft", "save_version"]
+        elif data.mode == "draft_only":
+            nodes = ["load_context", "write_draft", "save_version"]
+        else:  # revise
+            nodes = ["load_context", "write_draft", "save_version"]
+
+        task = GenerationTask(
+            novel_id=uuid.UUID(novel_id),
+            chapter_id=uuid.UUID(chapter_id),
+            thread_id=str(uuid.uuid4()),
+            task_type=data.mode,
+            status=TaskStatus.running,
+            current_node=nodes[0] if nodes else None,
+            nodes_completed=[],
+            nodes_remaining=nodes,
+            request_params=data.model_dump(),
+            model_used=data.model or "mock-gpt-4",
+        )
+        self.db.add(task)
+
+        # Update chapter status
+        chapter.status = ChapterStatus.generating
+
+        await self.db.flush()
+        await self.db.refresh(task)
+        logger.info("generation_task_created", task_id=str(task.id), mode=data.mode)
+        return task
+
+    async def get_task(self, task_id: str) -> GenerationTask:
+        result = await self.db.execute(
+            select(GenerationTask).where(GenerationTask.id == uuid.UUID(task_id))
+        )
+        task = result.scalar_one_or_none()
+        if not task:
+            raise NotFoundException("GenerationTask", task_id)
+        return task
+
+    async def complete_task(self, task_id: str, content: str) -> GenerationTask:
+        """Complete a generation task and save the chapter version."""
+        task = await self.get_task(task_id)
+
+        # Save chapter version
+        chapter_result = await self.db.execute(
+            select(Chapter).where(Chapter.id == task.chapter_id)
+        )
+        chapter = chapter_result.scalar_one_or_none()
+        if chapter:
+            new_version = chapter.current_version + 1
+            version_record = ChapterVersion(
+                chapter_id=chapter.id,
+                version=new_version,
+                content=content,
+                word_count=len(content),
+                generation_source="agent_initial",
+                task_id=task.id,
+            )
+            self.db.add(version_record)
+
+            chapter.content = content
+            chapter.word_count = len(content)
+            chapter.current_version = new_version
+            chapter.status = ChapterStatus.reviewing
+
+        task.status = TaskStatus.completed
+        task.current_node = None
+        task.completed_at = datetime.now(timezone.utc)
+        task.result_data = {"content": content, "word_count": len(content)}
+
+        await self.db.flush()
+        await self.db.refresh(task)
+        logger.info("generation_task_completed", task_id=str(task.id))
+        return task
+
+    async def cancel_task(self, task_id: str) -> GenerationTask:
+        task = await self.get_task(task_id)
+        if task.status in (TaskStatus.completed, TaskStatus.cancelled):
+            raise ValidationException(f"Cannot cancel task in {task.status.value} status")
+
+        task.status = TaskStatus.cancelled
+
+        # Reset chapter status
+        if task.chapter_id:
+            chapter_result = await self.db.execute(
+                select(Chapter).where(Chapter.id == task.chapter_id)
+            )
+            chapter = chapter_result.scalar_one_or_none()
+            if chapter:
+                chapter.status = ChapterStatus.draft
+
+        await self.db.flush()
+        await self.db.refresh(task)
+        logger.info("generation_task_cancelled", task_id=str(task.id))
+        return task
+
+    async def resume_task(self, task_id: str, action: str, modifications: dict | None = None) -> GenerationTask:
+        task = await self.get_task(task_id)
+        if task.status != TaskStatus.interrupted:
+            raise ValidationException("Task is not interrupted")
+
+        if action == "approve" or action == "modify":
+            task.status = TaskStatus.running
+            if modifications and "expanded_outline" in modifications:
+                task.interrupt_info = None
+        elif action == "reject":
+            task.status = TaskStatus.running
+            # Reset to expand_outline node
+            task.current_node = "expand_outline"
+
+        await self.db.flush()
+        await self.db.refresh(task)
+        return task
+
+    async def get_mock_content_for_chapter(self, chapter_id: str) -> str:
+        """Generate mock content for MVP testing."""
+        result = await self.db.execute(
+            select(Chapter).where(Chapter.id == uuid.UUID(chapter_id))
+        )
+        chapter = result.scalar_one_or_none()
+        title = chapter.title if chapter else "未知章节"
+
+        return (
+            f"# {title}\n\n"
+            f"这是一个由 Mock LLM 生成的示例章节内容。\n\n"
+            f"在正式环境中，这里将由 AI Agent 根据大纲、角色设定和世界观自动生成完整的小说正文。"
+            f"生成过程会经历以下节点：\n\n"
+            f"1. **加载上下文** - 加载小说设定、角色信息、前文摘要\n"
+            f"2. **扩展大纲** - 将章节大纲扩展为详细的场景级细纲\n"
+            f"3. **撰写草稿** - 根据细纲生成正文草稿\n"
+            f"4. **保存版本** - 保存为新版本并更新统计\n\n"
+            f"当前版本为 Mock 模式生成，用于前端开发和流程验证。"
+            f"后续接入真实 LLM 后，将生成高质量的章节内容。\n\n"
+            f"这段文字大约有两百多字，用于验证字数统计、版本管理、SSE 流式输出等核心功能的正常工作。"
+        )
