@@ -1,0 +1,51 @@
+'use client';
+
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { api } from '@/lib/api-client';
+import type { CreateNovelDTO, UpdateNovelDTO, NovelFilters } from '@/types/novel';
+
+export function useNovels(filters?: NovelFilters) {
+  return useQuery({
+    queryKey: ['novels', 'list', filters],
+    queryFn: () => api.novels.list(filters),
+  });
+}
+
+export function useNovel(id: string) {
+  return useQuery({
+    queryKey: ['novels', id],
+    queryFn: () => api.novels.get(id),
+    enabled: !!id,
+  });
+}
+
+export function useCreateNovel() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (data: CreateNovelDTO) => api.novels.create(data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['novels'] });
+    },
+  });
+}
+
+export function useUpdateNovel(id: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (data: UpdateNovelDTO) => api.novels.update(id, data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['novels', id] });
+      queryClient.invalidateQueries({ queryKey: ['novels', 'list'] });
+    },
+  });
+}
+
+export function useDeleteNovel(id: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.novels.delete(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['novels'] });
+    },
+  });
+}

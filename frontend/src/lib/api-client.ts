@@ -1,0 +1,108 @@
+import axios from 'axios';
+import { API_BASE_URL } from './constants';
+import type { Novel, CreateNovelDTO, UpdateNovelDTO, NovelFilters } from '@/types/novel';
+import type { Chapter, CreateChapterDTO, UpdateChapterDTO, ChapterVersion } from '@/types/chapter';
+import type { Character, CreateCharacterDTO, WorldSetting, CreateWorldSettingDTO } from '@/types/character';
+import type { GenerationTask, GenerateParams, ResumeData } from '@/types/generation';
+import type { PaginatedResponse, UsageStats, Outline, OutlineNode, StyleSample, StyleProfile } from '@/types/api';
+
+const apiClient = axios.create({
+  baseURL: API_BASE_URL,
+  timeout: 30000,
+  headers: { 'Content-Type': 'application/json' },
+});
+
+apiClient.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    const message = error.response?.data?.detail || error.message || '请求失败';
+    return Promise.reject(new Error(message));
+  }
+);
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function get<T = any>(url: string, params?: Record<string, unknown>) {
+  return apiClient.get<T>(url, { params }).then(r => r.data);
+}
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function post<T = any>(url: string, data?: any) {
+  return apiClient.post<T>(url, data).then(r => r.data);
+}
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function patch<T = any>(url: string, data?: any) {
+  return apiClient.patch<T>(url, data).then(r => r.data);
+}
+function del<T = void>(url: string) {
+  return apiClient.delete<T>(url).then(r => r.data);
+}
+
+export const api = {
+  novels: {
+    list: (params?: NovelFilters) => get<PaginatedResponse<Novel>>('/novels', params as Record<string, unknown>),
+    get: (id: string) => get<Novel>(`/novels/${id}`),
+    create: (data: CreateNovelDTO) => post<Novel>('/novels', data),
+    update: (id: string, data: UpdateNovelDTO) => patch<Novel>(`/novels/${id}`, data),
+    delete: (id: string) => del(`/novels/${id}`),
+  },
+  chapters: {
+    list: (novelId: string) => get<Chapter[]>(`/novels/${novelId}/chapters`),
+    get: (novelId: string, chapterId: string) => get<Chapter>(`/novels/${novelId}/chapters/${chapterId}`),
+    create: (novelId: string, data: CreateChapterDTO) => post<Chapter>(`/novels/${novelId}/chapters`, data),
+    update: (novelId: string, chapterId: string, data: UpdateChapterDTO) =>
+      patch<Chapter>(`/novels/${novelId}/chapters/${chapterId}`, data),
+    delete: (novelId: string, chapterId: string) => del(`/novels/${novelId}/chapters/${chapterId}`),
+    reorder: (novelId: string, chapterIds: string[]) =>
+      post(`/novels/${novelId}/chapters/reorder`, { chapter_ids: chapterIds }),
+    versions: (novelId: string, chapterId: string) =>
+      get<ChapterVersion[]>(`/novels/${novelId}/chapters/${chapterId}/versions`),
+    diff: (novelId: string, chapterId: string, from: number, to: number) =>
+      get(`/novels/${novelId}/chapters/${chapterId}/diff`, { from_version: from, to_version: to }),
+  },
+  outlines: {
+    get: (novelId: string) => get<Outline>(`/novels/${novelId}/outline`),
+    update: (novelId: string, nodes: OutlineNode[]) =>
+      patch<Outline>(`/novels/${novelId}/outline`, { nodes }),
+    import: (novelId: string, content: string) =>
+      post<Outline>(`/novels/${novelId}/outline/import`, { content }),
+  },
+  characters: {
+    list: (novelId: string) => get<Character[]>(`/novels/${novelId}/characters`),
+    get: (novelId: string, characterId: string) => get<Character>(`/novels/${novelId}/characters/${characterId}`),
+    create: (novelId: string, data: CreateCharacterDTO) =>
+      post<Character>(`/novels/${novelId}/characters`, data),
+    update: (novelId: string, characterId: string, data: Partial<CreateCharacterDTO>) =>
+      patch<Character>(`/novels/${novelId}/characters/${characterId}`, data),
+    delete: (novelId: string, characterId: string) => del(`/novels/${novelId}/characters/${characterId}`),
+  },
+  worldSettings: {
+    list: (novelId: string) => get<WorldSetting[]>(`/novels/${novelId}/world-settings`),
+    get: (novelId: string, settingId: string) => get<WorldSetting>(`/novels/${novelId}/world-settings/${settingId}`),
+    create: (novelId: string, data: CreateWorldSettingDTO) =>
+      post<WorldSetting>(`/novels/${novelId}/world-settings`, data),
+    update: (novelId: string, settingId: string, data: Partial<CreateWorldSettingDTO>) =>
+      patch<WorldSetting>(`/novels/${novelId}/world-settings/${settingId}`, data),
+    delete: (novelId: string, settingId: string) => del(`/novels/${novelId}/world-settings/${settingId}`),
+  },
+  generation: {
+    generate: (novelId: string, chapterId: string, params: GenerateParams) =>
+      post<GenerationTask>(`/novels/${novelId}/chapters/${chapterId}/generate`, params),
+    resume: (taskId: string, data: ResumeData) =>
+      post<GenerationTask>(`/generation/tasks/${taskId}/resume`, data),
+    cancel: (taskId: string) => post<GenerationTask>(`/generation/tasks/${taskId}/cancel`),
+    status: (taskId: string) => get<GenerationTask>(`/generation/tasks/${taskId}`),
+  },
+  styles: {
+    samples: (novelId: string) => get<StyleSample[]>(`/novels/${novelId}/style-samples`),
+    uploadSample: (novelId: string, data: { content: string; source?: string }) =>
+      post<StyleSample>(`/novels/${novelId}/style-samples`, data),
+    deleteSample: (novelId: string, sampleId: string) =>
+      del(`/novels/${novelId}/style-samples/${sampleId}`),
+    analyze: (novelId: string) => post<StyleProfile>(`/novels/${novelId}/style-profiles/analyze`),
+    profile: (novelId: string) => get<StyleProfile>(`/novels/${novelId}/style-profiles/latest`),
+  },
+  usage: {
+    stats: (novelId?: string) => get<UsageStats>('/usage/stats', novelId ? { novel_id: novelId } : undefined),
+  },
+};
+
+export default api;

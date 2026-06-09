@@ -1,0 +1,70 @@
+'use client';
+
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { api } from '@/lib/api-client';
+import { useAgentStore } from '@/stores/agent-store';
+import { useNovelStore } from '@/stores/novel-store';
+import type { GenerateParams } from '@/types/generation';
+
+export function useGenerate(novelId: string, chapterId: string) {
+  const queryClient = useQueryClient();
+  const { setCurrentTask, setIsGenerating, setWorkflowNodes } = useAgentStore();
+
+  return useMutation({
+    mutationFn: (params: GenerateParams) => api.generation.generate(novelId, chapterId, params),
+    onSuccess: (task) => {
+      setCurrentTask(task);
+      setIsGenerating(true);
+      setWorkflowNodes(task.workflow_nodes);
+      queryClient.invalidateQueries({ queryKey: ['chapters', novelId] });
+    },
+  });
+}
+
+export function useResumeTask(taskId: string) {
+  const { setInterrupt, setCurrentTask } = useAgentStore();
+
+  return useMutation({
+    mutationFn: (data: { action: 'approve' | 'reject' | 'modify'; feedback?: string; modified_content?: string }) =>
+      api.generation.resume(taskId, data),
+    onSuccess: (task) => {
+      setInterrupt(null);
+      setCurrentTask(task);
+    },
+  });
+}
+
+export function useCancelTask(taskId: string) {
+  const { setIsGenerating, setCurrentTask } = useAgentStore();
+
+  return useMutation({
+    mutationFn: () => api.generation.cancel(taskId),
+    onSuccess: (task) => {
+      setIsGenerating(false);
+      setCurrentTask(task);
+    },
+  });
+}
+
+export function useTaskStatus(taskId: string | null) {
+  return useQuery({
+    queryKey: ['generation-task', taskId],
+    queryFn: () => api.generation.status(taskId!),
+    enabled: !!taskId,
+    refetchInterval: 3000,
+  });
+}
+
+export function useChapters(novelId: string) {
+  const { chapters, setChapters } = useNovelStore();
+
+  return useQuery({
+    queryKey: ['chapters', novelId],
+    queryFn: async () => {
+      const data = await api.chapters.list(novelId);
+      setChapters(data);
+      return data;
+    },
+    enabled: !!novelId,
+  });
+}
