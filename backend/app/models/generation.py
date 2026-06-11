@@ -2,7 +2,7 @@ import enum
 import uuid
 from datetime import datetime
 
-from sqlalchemy import DateTime, Enum, ForeignKey, Integer, String, Text, func
+from sqlalchemy import DateTime, ForeignKey, Integer, String, Text, func
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -25,7 +25,7 @@ class GenerationTask(UUIDMixin, TimestampMixin, Base):
     chapter_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("chapters.id", ondelete="SET NULL"))
     thread_id: Mapped[str | None] = mapped_column(String(255))
     task_type: Mapped[str] = mapped_column(String(50), nullable=False)  # full_generate / rewrite / continue / revise
-    status: Mapped[TaskStatus] = mapped_column(Enum(TaskStatus, name="task_status"), default=TaskStatus.pending, nullable=False)
+    status: Mapped[TaskStatus] = mapped_column(String(50), default=TaskStatus.pending, nullable=False)
     current_node: Mapped[str | None] = mapped_column(String(100))
     nodes_completed: Mapped[list[str]] = mapped_column(ARRAY(String), default=list, nullable=False)
     nodes_remaining: Mapped[list[str]] = mapped_column(ARRAY(String), default=list, nullable=False)

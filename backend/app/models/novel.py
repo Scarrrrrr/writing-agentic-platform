@@ -2,7 +2,7 @@ import enum
 import uuid
 from typing import TYPE_CHECKING
 
-from sqlalchemy import Enum, ForeignKey, Integer, String, Text
+from sqlalchemy import ForeignKey, Integer, String, Text
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -41,13 +41,13 @@ class Novel(UUIDMixin, TimestampMixin, Base):
 
     user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     title: Mapped[str] = mapped_column(String(200), nullable=False)
-    genre: Mapped[NovelGenre] = mapped_column(Enum(NovelGenre, name="novel_genre"), default=NovelGenre.other, nullable=False)
+    genre: Mapped[NovelGenre] = mapped_column(String(50), default=NovelGenre.other, nullable=False)
     target_word_count: Mapped[int | None] = mapped_column(Integer)
     target_audience: Mapped[str | None] = mapped_column(String(200))
     description: Mapped[str | None] = mapped_column(Text)
     global_instructions: Mapped[str | None] = mapped_column(Text)
     style_profile: Mapped[dict | None] = mapped_column(JSONB)
-    status: Mapped[NovelStatus] = mapped_column(Enum(NovelStatus, name="novel_status"), default=NovelStatus.drafting, nullable=False)
+    status: Mapped[NovelStatus] = mapped_column(String(50), default=NovelStatus.drafting, nullable=False)
     metadata_: Mapped[dict] = mapped_column("metadata", JSONB, default=dict, nullable=False)
     chapter_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     total_word_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)

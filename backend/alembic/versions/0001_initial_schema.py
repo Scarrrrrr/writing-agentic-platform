@@ -17,44 +17,25 @@ down_revision: Union[str, None] = None
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
+# Enum types defined as raw SQL to avoid SQLAlchemy Enum event conflicts
+ENUM_DEFINITIONS = {
+    "novel_genre": "('fantasy', 'sci_fi', 'romance', 'mystery', 'horror', 'historical', 'urban', 'wuxia', 'xianxia', 'other')",
+    "novel_status": "('drafting', 'in_progress', 'completed', 'archived')",
+    "character_role": "('protagonist', 'antagonist', 'supporting', 'minor')",
+    "world_setting_category": "('geography', 'history', 'politics', 'magic_system', 'technology', 'culture', 'economy', 'other')",
+    "chapter_status": "('draft', 'generating', 'reviewing', 'approved', 'published')",
+    "generation_source": "('agent_initial', 'agent_revise', 'agent_rewrite', 'agent_continue', 'human_edit')",
+    "annotation_type": "('suggestion', 'issue', 'praise', 'note')",
+    "style_sample_type": "('narrative', 'dialogue', 'description', 'mixed')",
+    "analysis_status": "('pending', 'processing', 'completed', 'failed')",
+    "task_status": "('pending', 'running', 'interrupted', 'completed', 'failed', 'cancelled')",
+    "embedding_source_type": "('character', 'world_setting', 'style_sample', 'chapter_summary', 'outline', 'custom')",
+}
+
 
 def upgrade() -> None:
     # Enable pgvector extension
     op.execute("CREATE EXTENSION IF NOT EXISTS vector")
-
-    # === Enum types ===
-    novel_genre = sa.Enum("fantasy", "sci_fi", "romance", "mystery", "horror", "historical", "urban", "wuxia", "xianxia", "other", name="novel_genre")
-    novel_genre.create(op.get_bind(), checkfirst=True)
-
-    novel_status = sa.Enum("drafting", "in_progress", "completed", "archived", name="novel_status")
-    novel_status.create(op.get_bind(), checkfirst=True)
-
-    character_role = sa.Enum("protagonist", "antagonist", "supporting", "minor", name="character_role")
-    character_role.create(op.get_bind(), checkfirst=True)
-
-    world_setting_category = sa.Enum("geography", "history", "politics", "magic_system", "technology", "culture", "economy", "other", name="world_setting_category")
-    world_setting_category.create(op.get_bind(), checkfirst=True)
-
-    chapter_status = sa.Enum("draft", "generating", "reviewing", "approved", "published", name="chapter_status")
-    chapter_status.create(op.get_bind(), checkfirst=True)
-
-    generation_source = sa.Enum("agent_initial", "agent_revise", "agent_rewrite", "agent_continue", "human_edit", name="generation_source")
-    generation_source.create(op.get_bind(), checkfirst=True)
-
-    annotation_type = sa.Enum("suggestion", "issue", "praise", "note", name="annotation_type")
-    annotation_type.create(op.get_bind(), checkfirst=True)
-
-    style_sample_type = sa.Enum("narrative", "dialogue", "description", "mixed", name="style_sample_type")
-    style_sample_type.create(op.get_bind(), checkfirst=True)
-
-    analysis_status = sa.Enum("pending", "processing", "completed", "failed", name="analysis_status")
-    analysis_status.create(op.get_bind(), checkfirst=True)
-
-    task_status = sa.Enum("pending", "running", "interrupted", "completed", "failed", "cancelled", name="task_status")
-    task_status.create(op.get_bind(), checkfirst=True)
-
-    embedding_source_type = sa.Enum("character", "world_setting", "style_sample", "chapter_summary", "outline", "custom", name="embedding_source_type")
-    embedding_source_type.create(op.get_bind(), checkfirst=True)
 
     # === Tables ===
 
@@ -78,13 +59,13 @@ def upgrade() -> None:
         sa.Column("id", UUID(as_uuid=True), primary_key=True),
         sa.Column("user_id", UUID(as_uuid=True), sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True),
         sa.Column("title", sa.String(200), nullable=False),
-        sa.Column("genre", sa.Enum(name="novel_genre", create_type=False), nullable=False, server_default="other"),
+        sa.Column("genre", sa.String(50), nullable=False, server_default="other"),
         sa.Column("target_word_count", sa.Integer),
         sa.Column("target_audience", sa.String(200)),
         sa.Column("description", sa.Text),
         sa.Column("global_instructions", sa.Text),
         sa.Column("style_profile", JSONB),
-        sa.Column("status", sa.Enum(name="novel_status", create_type=False), nullable=False, server_default="drafting"),
+        sa.Column("status", sa.String(50), nullable=False, server_default="drafting"),
         sa.Column("metadata", JSONB, nullable=False, server_default="{}"),
         sa.Column("chapter_count", sa.Integer, nullable=False, server_default="0"),
         sa.Column("total_word_count", sa.Integer, nullable=False, server_default="0"),
@@ -98,7 +79,7 @@ def upgrade() -> None:
         sa.Column("id", UUID(as_uuid=True), primary_key=True),
         sa.Column("novel_id", UUID(as_uuid=True), sa.ForeignKey("novels.id", ondelete="CASCADE"), nullable=False, index=True),
         sa.Column("name", sa.String(100), nullable=False),
-        sa.Column("role", sa.Enum(name="character_role", create_type=False), nullable=False, server_default="supporting"),
+        sa.Column("role", sa.String(50), nullable=False, server_default="supporting"),
         sa.Column("description", sa.Text, nullable=False),
         sa.Column("appearance", sa.Text),
         sa.Column("personality", sa.Text),
@@ -116,7 +97,7 @@ def upgrade() -> None:
         "world_settings",
         sa.Column("id", UUID(as_uuid=True), primary_key=True),
         sa.Column("novel_id", UUID(as_uuid=True), sa.ForeignKey("novels.id", ondelete="CASCADE"), nullable=False, index=True),
-        sa.Column("category", sa.Enum(name="world_setting_category", create_type=False), nullable=False, server_default="other"),
+        sa.Column("category", sa.String(50), nullable=False, server_default="other"),
         sa.Column("title", sa.String(200), nullable=False),
         sa.Column("content", sa.Text, nullable=False),
         sa.Column("tags", ARRAY(sa.String), nullable=False, server_default="{}"),
@@ -162,7 +143,7 @@ def upgrade() -> None:
         sa.Column("title", sa.String(200), nullable=False),
         sa.Column("outline_content", sa.Text),
         sa.Column("content", sa.Text),
-        sa.Column("status", sa.Enum(name="chapter_status", create_type=False), nullable=False, server_default="draft"),
+        sa.Column("status", sa.String(50), nullable=False, server_default="draft"),
         sa.Column("word_count", sa.Integer, nullable=False, server_default="0"),
         sa.Column("current_version", sa.Integer, nullable=False, server_default="0"),
         sa.Column("volume_id", sa.String(100)),
@@ -180,7 +161,7 @@ def upgrade() -> None:
         sa.Column("version", sa.Integer, nullable=False),
         sa.Column("content", sa.Text, nullable=False),
         sa.Column("word_count", sa.Integer, nullable=False, server_default="0"),
-        sa.Column("generation_source", sa.Enum(name="generation_source", create_type=False)),
+        sa.Column("generation_source", sa.String(50)),
         sa.Column("task_id", UUID(as_uuid=True)),
         sa.Column("critique_score", sa.Float),
         sa.Column("critique_notes", sa.Text),
@@ -200,7 +181,7 @@ def upgrade() -> None:
         sa.Column("text_end", sa.Integer, nullable=False),
         sa.Column("selected_text", sa.Text),
         sa.Column("content", sa.Text, nullable=False),
-        sa.Column("annotation_type", sa.Enum(name="annotation_type", create_type=False), nullable=False, server_default="note"),
+        sa.Column("annotation_type", sa.String(50), nullable=False, server_default="note"),
         sa.Column("is_resolved", sa.Boolean, nullable=False, server_default="false"),
         sa.Column("resolved_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=True),
@@ -214,9 +195,9 @@ def upgrade() -> None:
         sa.Column("novel_id", UUID(as_uuid=True), sa.ForeignKey("novels.id", ondelete="CASCADE"), nullable=False, index=True),
         sa.Column("title", sa.String(200)),
         sa.Column("content", sa.Text, nullable=False),
-        sa.Column("sample_type", sa.Enum(name="style_sample_type", create_type=False), nullable=False, server_default="mixed"),
+        sa.Column("sample_type", sa.String(50), nullable=False, server_default="mixed"),
         sa.Column("word_count", sa.Integer, nullable=False, server_default="0"),
-        sa.Column("embedding_status", sa.Enum(name="analysis_status", create_type=False), nullable=False, server_default="pending"),
+        sa.Column("embedding_status", sa.String(50), nullable=False, server_default="pending"),
         sa.Column("file_name", sa.String(255)),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
         sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
@@ -227,7 +208,7 @@ def upgrade() -> None:
         "style_profiles",
         sa.Column("id", UUID(as_uuid=True), primary_key=True),
         sa.Column("novel_id", UUID(as_uuid=True), sa.ForeignKey("novels.id", ondelete="CASCADE"), nullable=False, unique=True),
-        sa.Column("analysis_status", sa.Enum(name="analysis_status", create_type=False), nullable=False, server_default="pending"),
+        sa.Column("analysis_status", sa.String(50), nullable=False, server_default="pending"),
         sa.Column("style_fingerprint", JSONB),
         sa.Column("few_shot_examples", JSONB, nullable=False, server_default="[]"),
         sa.Column("sample_count", sa.Integer, nullable=False, server_default="0"),
@@ -242,7 +223,7 @@ def upgrade() -> None:
         "knowledge_embeddings",
         sa.Column("id", UUID(as_uuid=True), primary_key=True),
         sa.Column("novel_id", UUID(as_uuid=True), sa.ForeignKey("novels.id", ondelete="CASCADE"), nullable=False, index=True),
-        sa.Column("source_type", sa.Enum(name="embedding_source_type", create_type=False), nullable=False),
+        sa.Column("source_type", sa.String(50), nullable=False),
         sa.Column("source_id", UUID(as_uuid=True)),
         sa.Column("chunk_text", sa.Text, nullable=False),
         sa.Column("embedding", Vector(1536)),
@@ -260,7 +241,7 @@ def upgrade() -> None:
         sa.Column("chapter_id", UUID(as_uuid=True), sa.ForeignKey("chapters.id", ondelete="SET NULL")),
         sa.Column("thread_id", sa.String(255)),
         sa.Column("task_type", sa.String(50), nullable=False),
-        sa.Column("status", sa.Enum(name="task_status", create_type=False), nullable=False, server_default="pending"),
+        sa.Column("status", sa.String(50), nullable=False, server_default="pending"),
         sa.Column("current_node", sa.String(100)),
         sa.Column("nodes_completed", ARRAY(sa.String), nullable=False, server_default="{}"),
         sa.Column("nodes_remaining", ARRAY(sa.String), nullable=False, server_default="{}"),
@@ -293,6 +274,20 @@ def upgrade() -> None:
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
     )
 
+    # Add CHECK constraints for enum-like columns
+    op.create_check_constraint("ck_novels_genre", "novels", "genre IN ('fantasy','sci_fi','romance','mystery','horror','historical','urban','wuxia','xianxia','other')")
+    op.create_check_constraint("ck_novels_status", "novels", "status IN ('drafting','in_progress','completed','archived')")
+    op.create_check_constraint("ck_characters_role", "characters", "role IN ('protagonist','antagonist','supporting','minor')")
+    op.create_check_constraint("ck_world_settings_category", "world_settings", "category IN ('geography','history','politics','magic_system','technology','culture','economy','other')")
+    op.create_check_constraint("ck_chapters_status", "chapters", "status IN ('draft','generating','reviewing','approved','published')")
+    op.create_check_constraint("ck_chapter_versions_source", "chapter_versions", "generation_source IN ('agent_initial','agent_revise','agent_rewrite','agent_continue','human_edit')")
+    op.create_check_constraint("ck_annotations_type", "annotations", "annotation_type IN ('suggestion','issue','praise','note')")
+    op.create_check_constraint("ck_style_samples_type", "style_samples", "sample_type IN ('narrative','dialogue','description','mixed')")
+    op.create_check_constraint("ck_style_samples_embedding", "style_samples", "embedding_status IN ('pending','processing','completed','failed')")
+    op.create_check_constraint("ck_style_profiles_status", "style_profiles", "analysis_status IN ('pending','processing','completed','failed')")
+    op.create_check_constraint("ck_knowledge_source", "knowledge_embeddings", "source_type IN ('character','world_setting','style_sample','chapter_summary','outline','custom')")
+    op.create_check_constraint("ck_generation_tasks_status", "generation_tasks", "status IN ('pending','running','interrupted','completed','failed','cancelled')")
+
 
 def downgrade() -> None:
     op.drop_table("token_usage_logs")
@@ -311,17 +306,8 @@ def downgrade() -> None:
     op.drop_table("users")
 
     # Drop enum types
-    op.execute("DROP TYPE IF EXISTS embedding_source_type")
-    op.execute("DROP TYPE IF EXISTS task_status")
-    op.execute("DROP TYPE IF EXISTS analysis_status")
-    op.execute("DROP TYPE IF EXISTS style_sample_type")
-    op.execute("DROP TYPE IF EXISTS annotation_type")
-    op.execute("DROP TYPE IF EXISTS generation_source")
-    op.execute("DROP TYPE IF EXISTS chapter_status")
-    op.execute("DROP TYPE IF EXISTS world_setting_category")
-    op.execute("DROP TYPE IF EXISTS character_role")
-    op.execute("DROP TYPE IF EXISTS novel_status")
-    op.execute("DROP TYPE IF EXISTS novel_genre")
+    for name in ENUM_DEFINITIONS:
+        op.execute(f"DROP TYPE IF EXISTS {name}")
 
     # Drop pgvector extension
     op.execute("DROP EXTENSION IF EXISTS vector")

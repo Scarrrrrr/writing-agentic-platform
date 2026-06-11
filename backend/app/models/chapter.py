@@ -2,7 +2,7 @@ import enum
 import uuid
 from typing import TYPE_CHECKING
 
-from sqlalchemy import Enum, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -28,7 +28,7 @@ class Chapter(UUIDMixin, TimestampMixin, Base):
     title: Mapped[str] = mapped_column(String(200), nullable=False)
     outline_content: Mapped[str | None] = mapped_column(Text)
     content: Mapped[str | None] = mapped_column(Text)
-    status: Mapped[ChapterStatus] = mapped_column(Enum(ChapterStatus, name="chapter_status"), default=ChapterStatus.draft, nullable=False)
+    status: Mapped[ChapterStatus] = mapped_column(String(50), default=ChapterStatus.draft, nullable=False)
     word_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     current_version: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     volume_id: Mapped[str | None] = mapped_column(String(100))
@@ -58,7 +58,7 @@ class ChapterVersion(UUIDMixin, Base):
     version: Mapped[int] = mapped_column(Integer, nullable=False)
     content: Mapped[str] = mapped_column(Text, nullable=False)
     word_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
-    generation_source: Mapped[GenerationSource | None] = mapped_column(Enum(GenerationSource, name="generation_source"))
+    generation_source: Mapped[GenerationSource | None] = mapped_column(String(50))
     task_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
     critique_score: Mapped[float | None] = mapped_column()
     critique_notes: Mapped[str | None] = mapped_column(Text)
@@ -89,7 +89,7 @@ class Annotation(UUIDMixin, Base):
     text_end: Mapped[int] = mapped_column(Integer, nullable=False)
     selected_text: Mapped[str | None] = mapped_column(Text)
     content: Mapped[str] = mapped_column(Text, nullable=False)
-    annotation_type: Mapped[AnnotationType] = mapped_column(Enum(AnnotationType, name="annotation_type"), default=AnnotationType.note, nullable=False)
+    annotation_type: Mapped[AnnotationType] = mapped_column(String(50), default=AnnotationType.note, nullable=False)
     is_resolved: Mapped[bool] = mapped_column(default=False, nullable=False)
     resolved_at: Mapped[None] = mapped_column(nullable=True)
     created_at: Mapped[None] = mapped_column(server_default=None, nullable=True)

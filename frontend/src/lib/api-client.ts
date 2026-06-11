@@ -45,7 +45,7 @@ export const api = {
     delete: (id: string) => del(`/novels/${id}`),
   },
   chapters: {
-    list: (novelId: string) => get<Chapter[]>(`/novels/${novelId}/chapters`),
+    list: (novelId: string) => get<PaginatedResponse<Chapter>>(`/novels/${novelId}/chapters`),
     get: (novelId: string, chapterId: string) => get<Chapter>(`/novels/${novelId}/chapters/${chapterId}`),
     create: (novelId: string, data: CreateChapterDTO) => post<Chapter>(`/novels/${novelId}/chapters`, data),
     update: (novelId: string, chapterId: string, data: UpdateChapterDTO) =>

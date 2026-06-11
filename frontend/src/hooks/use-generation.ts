@@ -56,14 +56,15 @@ export function useTaskStatus(taskId: string | null) {
 }
 
 export function useChapters(novelId: string) {
-  const { chapters, setChapters } = useNovelStore();
+  const { setChapters } = useNovelStore();
 
   return useQuery({
     queryKey: ['chapters', novelId],
     queryFn: async () => {
-      const data = await api.chapters.list(novelId);
-      setChapters(data);
-      return data;
+      const res = await api.chapters.list(novelId);
+      const items = res.items;
+      setChapters(items);
+      return items;
     },
     enabled: !!novelId,
   });

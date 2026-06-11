@@ -2,7 +2,7 @@ import enum
 import uuid
 from typing import TYPE_CHECKING
 
-from sqlalchemy import Boolean, Enum, ForeignKey, String, Text
+from sqlalchemy import Boolean, ForeignKey, String, Text
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -27,7 +27,7 @@ class WorldSetting(UUIDMixin, TimestampMixin, Base):
     __tablename__ = "world_settings"
 
     novel_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("novels.id", ondelete="CASCADE"), nullable=False, index=True)
-    category: Mapped[WorldSettingCategory] = mapped_column(Enum(WorldSettingCategory, name="world_setting_category"), default=WorldSettingCategory.other, nullable=False)
+    category: Mapped[WorldSettingCategory] = mapped_column(String(50), default=WorldSettingCategory.other, nullable=False)
     title: Mapped[str] = mapped_column(String(200), nullable=False)
     content: Mapped[str] = mapped_column(Text, nullable=False)
     tags: Mapped[list[str]] = mapped_column(ARRAY(String), default=list, nullable=False)
