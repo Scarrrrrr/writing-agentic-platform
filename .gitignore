@@ -22,6 +22,7 @@ build/
 .idea/
 *.swp
 *.swo
+.qoder/
 
 # OS
 .DS_Store
@@ -45,4 +46,6 @@ coverage.xml
 .pytest_cache/
 .mypy_cache/
 
+# Spec
 specs*
+prd*
