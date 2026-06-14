@@ -51,7 +51,7 @@ export default function ChaptersListPage() {
   const handleCreate = async () => {
     if (!newTitle.trim()) { toast.error('请输入章节标题'); return; }
     try {
-      const ch = await createChapter.mutateAsync({ title: newTitle });
+      const ch = await createChapter.mutateAsync({ title: newTitle, chapter_number: (chapters?.length ?? 0) + 1 });
       toast.success('章节已创建');
       setCreateOpen(false);
       setNewTitle('');
@@ -96,11 +96,10 @@ export default function ChaptersListPage() {
                 </Link>
                 <div className="flex items-center gap-3 mt-1">
                   <span className="text-xs text-muted-foreground">{ch.word_count} 字</span>
-                  <span className="text-xs text-muted-foreground">v{ch.version}</span>
-                  {ch.token_used && <span className="text-xs text-muted-foreground">{ch.token_used} tokens</span>}
+                  <span className="text-xs text-muted-foreground">v{ch.current_version}</span>
                 </div>
               </div>
-              <Badge variant={ch.status === 'completed' ? 'default' : 'secondary'}>
+              <Badge variant={ch.status === 'approved' || ch.status === 'published' ? 'default' : 'secondary'}>
                 {CHAPTER_STATUS_MAP[ch.status]}
               </Badge>
               <Button

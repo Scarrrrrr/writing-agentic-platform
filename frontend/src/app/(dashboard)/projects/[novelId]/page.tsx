@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { FileText, Users, Globe, Palette, BookOpen } from 'lucide-react';
 import { useNovel } from '@/hooks/use-novel';
 import { useChapters } from '@/hooks/use-generation';
-import { NOVEL_STATUS_MAP } from '@/types/novel';
+import { NOVEL_STATUS_MAP, GENRE_LABEL_MAP } from '@/types/novel';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { PageLoading } from '@/components/common/loading';
@@ -37,7 +37,7 @@ export default function ProjectOverviewPage() {
       <div className="flex items-center gap-3">
         <h1 className="text-2xl font-bold">{novel.title}</h1>
         <Badge variant="secondary">{NOVEL_STATUS_MAP[novel.status]}</Badge>
-        {novel.genre && <Badge variant="outline">{novel.genre}</Badge>}
+        {novel.genre && <Badge variant="outline">{GENRE_LABEL_MAP[novel.genre] ?? novel.genre}</Badge>}
       </div>
 
       {novel.description && <p className="text-muted-foreground">{novel.description}</p>}
@@ -51,19 +51,19 @@ export default function ProjectOverviewPage() {
         </Card>
         <Card>
           <CardContent className="p-4 text-center">
-            <p className="text-3xl font-bold">{novel.word_count?.toLocaleString()}</p>
+            <p className="text-3xl font-bold">{novel.total_word_count?.toLocaleString()}</p>
             <p className="text-sm text-muted-foreground">总字数</p>
           </CardContent>
         </Card>
         <Card>
           <CardContent className="p-4 text-center">
-            <p className="text-3xl font-bold">{chapters?.filter(c => c.status === 'completed').length || 0}</p>
+            <p className="text-3xl font-bold">{chapters?.filter(c => c.status === 'approved' || c.status === 'published').length || 0}</p>
             <p className="text-sm text-muted-foreground">已完成</p>
           </CardContent>
         </Card>
         <Card>
           <CardContent className="p-4 text-center">
-            <p className="text-3xl font-bold">{chapters?.filter(c => c.status === 'writing').length || 0}</p>
+            <p className="text-3xl font-bold">{chapters?.filter(c => c.status === 'generating').length || 0}</p>
             <p className="text-sm text-muted-foreground">写作中</p>
           </CardContent>
         </Card>
@@ -102,7 +102,7 @@ export default function ProjectOverviewPage() {
                 >
                   <span className="text-sm">{ch.title}</span>
                   <span className="text-xs text-muted-foreground">
-                    {ch.word_count} 字 · v{ch.version}
+                    {ch.word_count} 字 · v{ch.current_version}
                   </span>
                 </Link>
               ))}

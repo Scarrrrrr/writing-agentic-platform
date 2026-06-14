@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import { useParams } from 'next/navigation';
 import { useNovel, useUpdateNovel } from '@/hooks/use-novel';
 import { GENRES, NOVEL_STATUS_MAP } from '@/types/novel';
+import type { Novel } from '@/types/novel';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -53,7 +54,7 @@ export default function ProjectSettingsPage() {
         title: form.title,
         description: form.description || undefined,
         genre: form.genre || undefined,
-        status: form.status as 'draft' | 'in_progress' | 'completed' | 'archived',
+        status: form.status as Novel['status'],
         global_instructions: form.global_instructions || undefined,
       });
       toast.success('设置已保存');
@@ -93,7 +94,7 @@ export default function ProjectSettingsPage() {
               <Select value={form.genre} onValueChange={(v) => setForm({ ...form, genre: v ?? '' })}>
                 <SelectTrigger><SelectValue placeholder="选择题材" /></SelectTrigger>
                 <SelectContent>
-                  {GENRES.map((g) => <SelectItem key={g} value={g}>{g}</SelectItem>)}
+                  {GENRES.map((g) => <SelectItem key={g.value} value={g.value}>{g.label}</SelectItem>)}
                 </SelectContent>
               </Select>
             </div>

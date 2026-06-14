@@ -17,7 +17,7 @@ class SSEClient {
     this.options = options;
     this.disconnect();
 
-    const baseUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000/api/v1';
+    const baseUrl = process.env.NEXT_PUBLIC_API_URL || '/api/v1';
     const url = options.url.startsWith('http') ? options.url : `${baseUrl}${options.url}`;
     this.eventSource = new EventSource(url);
 

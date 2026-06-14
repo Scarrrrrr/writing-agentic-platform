@@ -4,7 +4,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api-client';
 import { useEditorStore } from '@/stores/editor-store';
 import { useNovelStore } from '@/stores/novel-store';
-import type { UpdateChapterDTO } from '@/types/chapter';
+import type { CreateChapterDTO, UpdateChapterDTO } from '@/types/chapter';
 
 export function useSaveChapter(novelId: string, chapterId: string) {
   const queryClient = useQueryClient();
@@ -26,7 +26,7 @@ export function useCreateChapter(novelId: string) {
   const { addChapter } = useNovelStore();
 
   return useMutation({
-    mutationFn: (data: { title: string; content?: string }) => api.chapters.create(novelId, data),
+    mutationFn: (data: CreateChapterDTO) => api.chapters.create(novelId, data),
     onSuccess: (chapter) => {
       addChapter(chapter);
       queryClient.invalidateQueries({ queryKey: ['chapters', novelId] });

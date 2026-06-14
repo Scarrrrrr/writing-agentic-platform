@@ -4,7 +4,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { Plus, Search, BookOpen } from 'lucide-react';
 import { useNovels } from '@/hooks/use-novel';
-import { NOVEL_STATUS_MAP, GENRES } from '@/types/novel';
+import { NOVEL_STATUS_MAP, GENRES, GENRE_LABEL_MAP } from '@/types/novel';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -59,7 +59,7 @@ export default function ProjectsPage() {
           <SelectContent>
             <SelectItem value="">全部</SelectItem>
             {GENRES.map((g) => (
-              <SelectItem key={g} value={g}>{g}</SelectItem>
+              <SelectItem key={g.value} value={g.value}>{g.label}</SelectItem>
             ))}
           </SelectContent>
         </Select>
@@ -104,9 +104,9 @@ export default function ProjectsPage() {
                   <p className="text-sm text-muted-foreground line-clamp-2">{novel.description}</p>
                 )}
                 <div className="flex items-center gap-4 text-xs text-muted-foreground">
-                  {novel.genre && <span>📚 {novel.genre}</span>}
+                  {novel.genre && <span>📚 {GENRE_LABEL_MAP[novel.genre] ?? novel.genre}</span>}
                   <span>📝 {novel.chapter_count} 章</span>
-                  <span>✍️ {novel.word_count?.toLocaleString()} 字</span>
+                  <span>✍️ {novel.total_word_count?.toLocaleString()} 字</span>
                 </div>
               </CardContent>
             </Card>

@@ -44,7 +44,7 @@ export default function VersionsPage() {
         <TableHeader>
           <TableRow>
             <TableHead>版本</TableHead>
-            <TableHead>变更说明</TableHead>
+            <TableHead>字数</TableHead>
             <TableHead>创建时间</TableHead>
             <TableHead className="text-right">操作</TableHead>
           </TableRow>
@@ -55,7 +55,7 @@ export default function VersionsPage() {
               <TableCell>
                 <Badge variant="outline">v{v.version}</Badge>
               </TableCell>
-              <TableCell>{v.change_summary || '-'}</TableCell>
+              <TableCell>{v.word_count} 字</TableCell>
               <TableCell>{new Date(v.created_at).toLocaleString()}</TableCell>
               <TableCell className="text-right">
                 {/* Version comparison would go here */}

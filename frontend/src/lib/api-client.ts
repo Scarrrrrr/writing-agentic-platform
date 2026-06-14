@@ -32,6 +32,14 @@ function post<T = any>(url: string, data?: any) {
 function patch<T = any>(url: string, data?: any) {
   return apiClient.patch<T>(url, data).then(r => r.data);
 }
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function put<T = any>(url: string, data?: any) {
+  return apiClient.put<T>(url, data).then(r => r.data);
+}
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function getItems<T = any>(url: string, params?: Record<string, unknown>): Promise<T[]> {
+  return apiClient.get(url, { params }).then(r => r.data.items ?? r.data);
+}
 function del<T = void>(url: string) {
   return apiClient.delete<T>(url).then(r => r.data);
 }
@@ -52,9 +60,9 @@ export const api = {
       patch<Chapter>(`/novels/${novelId}/chapters/${chapterId}`, data),
     delete: (novelId: string, chapterId: string) => del(`/novels/${novelId}/chapters/${chapterId}`),
     reorder: (novelId: string, chapterIds: string[]) =>
-      post(`/novels/${novelId}/chapters/reorder`, { chapter_ids: chapterIds }),
+      put(`/novels/${novelId}/chapters/reorder`, { chapter_ids: chapterIds }),
     versions: (novelId: string, chapterId: string) =>
-      get<ChapterVersion[]>(`/novels/${novelId}/chapters/${chapterId}/versions`),
+      getItems<ChapterVersion>(`/novels/${novelId}/chapters/${chapterId}/versions`),
     diff: (novelId: string, chapterId: string, from: number, to: number) =>
       get(`/novels/${novelId}/chapters/${chapterId}/diff`, { from_version: from, to_version: to }),
   },
@@ -66,7 +74,7 @@ export const api = {
       post<Outline>(`/novels/${novelId}/outline/import`, { content }),
   },
   characters: {
-    list: (novelId: string) => get<Character[]>(`/novels/${novelId}/characters`),
+    list: (novelId: string) => getItems<Character>(`/novels/${novelId}/characters`),
     get: (novelId: string, characterId: string) => get<Character>(`/novels/${novelId}/characters/${characterId}`),
     create: (novelId: string, data: CreateCharacterDTO) =>
       post<Character>(`/novels/${novelId}/characters`, data),
@@ -75,7 +83,7 @@ export const api = {
     delete: (novelId: string, characterId: string) => del(`/novels/${novelId}/characters/${characterId}`),
   },
   worldSettings: {
-    list: (novelId: string) => get<WorldSetting[]>(`/novels/${novelId}/world-settings`),
+    list: (novelId: string) => getItems<WorldSetting>(`/novels/${novelId}/world-settings`),
     get: (novelId: string, settingId: string) => get<WorldSetting>(`/novels/${novelId}/world-settings/${settingId}`),
     create: (novelId: string, data: CreateWorldSettingDTO) =>
       post<WorldSetting>(`/novels/${novelId}/world-settings`, data),
@@ -92,7 +100,7 @@ export const api = {
     status: (taskId: string) => get<GenerationTask>(`/generation/tasks/${taskId}`),
   },
   styles: {
-    samples: (novelId: string) => get<StyleSample[]>(`/novels/${novelId}/style-samples`),
+    samples: (novelId: string) => getItems<StyleSample>(`/novels/${novelId}/style-samples`),
     uploadSample: (novelId: string, data: { content: string; source?: string }) =>
       post<StyleSample>(`/novels/${novelId}/style-samples`, data),
     deleteSample: (novelId: string, sampleId: string) =>

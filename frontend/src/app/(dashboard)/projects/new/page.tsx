@@ -6,6 +6,7 @@ import { ArrowLeft } from 'lucide-react';
 import Link from 'next/link';
 import { useCreateNovel } from '@/hooks/use-novel';
 import { GENRES } from '@/types/novel';
+import type { CreateNovelDTO } from '@/types/novel';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -37,7 +38,13 @@ export default function NewProjectPage() {
       return;
     }
     try {
-      const novel = await createNovel.mutateAsync(form);
+      const payload: CreateNovelDTO = {
+        title: form.title.trim(),
+        description: form.description.trim() || undefined,
+        genre: form.genre || undefined,
+        global_instructions: form.global_instructions.trim() || undefined,
+      };
+      const novel = await createNovel.mutateAsync(payload);
       toast.success('项目创建成功！');
       router.push(`/projects/${novel.id}`);
     } catch (err) {
@@ -87,7 +94,7 @@ export default function NewProjectPage() {
                 </SelectTrigger>
                 <SelectContent>
                   {GENRES.map((g) => (
-                    <SelectItem key={g} value={g}>{g}</SelectItem>
+                    <SelectItem key={g.value} value={g.value}>{g.label}</SelectItem>
                   ))}
                 </SelectContent>
               </Select>

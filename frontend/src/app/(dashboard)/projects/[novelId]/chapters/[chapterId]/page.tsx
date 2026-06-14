@@ -142,19 +142,7 @@ export default function ChapterWorkspacePage() {
       <div className="h-8 border-t flex items-center px-4 gap-4 text-xs text-muted-foreground bg-muted/30">
         <span>字数: {content.replace(/<[^>]*>/g, '').length}</span>
         <Separator orientation="vertical" className="h-3" />
-        <span>版本: v{chapter.version}</span>
-        {chapter.token_used && (
-          <>
-            <Separator orientation="vertical" className="h-3" />
-            <span>Token: {chapter.token_used}</span>
-          </>
-        )}
-        {chapter.cost_usd && (
-          <>
-            <Separator orientation="vertical" className="h-3" />
-            <span>${chapter.cost_usd.toFixed(4)}</span>
-          </>
-        )}
+        <span>版本: v{chapter.current_version}</span>
       </div>
     </div>
   );
