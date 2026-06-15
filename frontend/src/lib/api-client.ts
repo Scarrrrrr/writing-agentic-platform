@@ -69,7 +69,7 @@ export const api = {
   outlines: {
     get: (novelId: string) => get<Outline>(`/novels/${novelId}/outline`),
     update: (novelId: string, nodes: OutlineNode[]) =>
-      patch<Outline>(`/novels/${novelId}/outline`, { nodes }),
+      put<Outline>(`/novels/${novelId}/outline`, { nodes }),
     import: (novelId: string, content: string) =>
       post<Outline>(`/novels/${novelId}/outline/import`, { content }),
   },
@@ -101,7 +101,7 @@ export const api = {
   },
   styles: {
     samples: (novelId: string) => getItems<StyleSample>(`/novels/${novelId}/style-samples`),
-    uploadSample: (novelId: string, data: { content: string; source?: string }) =>
+    uploadSample: (novelId: string, data: { content: string; title?: string }) =>
       post<StyleSample>(`/novels/${novelId}/style-samples`, data),
     deleteSample: (novelId: string, sampleId: string) =>
       del(`/novels/${novelId}/style-samples/${sampleId}`),

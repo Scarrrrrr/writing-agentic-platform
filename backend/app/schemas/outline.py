@@ -5,9 +5,10 @@ from pydantic import BaseModel, Field
 
 
 class OutlineUpsert(BaseModel):
-    title: str = Field(..., min_length=1, max_length=200)
+    title: str | None = Field(None, max_length=200)
     content: str | None = None
     structure: list[dict] | None = None
+    nodes: list[dict] | None = None
 
 
 class OutlineResponse(BaseModel):
@@ -15,7 +16,7 @@ class OutlineResponse(BaseModel):
     novel_id: UUID
     title: str
     content: str | None = None
-    structure: dict | None = None
+    structure: dict | list | None = None
     version: int
     is_active: bool
     created_at: datetime
@@ -29,7 +30,7 @@ class OutlineVersionResponse(BaseModel):
     outline_id: UUID
     version: int
     content: str
-    structure: dict | None = None
+    structure: dict | list | None = None
     change_note: str | None = None
     created_at: datetime | None = None
 

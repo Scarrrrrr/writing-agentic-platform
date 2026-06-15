@@ -21,6 +21,10 @@ class OutlineService:
         )
         outline = result.scalar_one_or_none()
 
+        # Use nodes as structure if provided, otherwise fall back to structure field
+        structure = data.nodes if data.nodes is not None else data.structure
+        title = data.title or "未命名大纲"
+
         if outline:
             # Save current version before updating
             version_record = OutlineVersion(
@@ -31,16 +35,16 @@ class OutlineService:
             )
             self.db.add(version_record)
 
-            outline.title = data.title
+            outline.title = title
             outline.content = data.content
-            outline.structure = data.structure
+            outline.structure = structure
             outline.version += 1
         else:
             outline = Outline(
                 novel_id=uuid.UUID(novel_id),
-                title=data.title,
+                title=title,
                 content=data.content,
-                structure=data.structure,
+                structure=structure,
                 version=1,
             )
             self.db.add(outline)

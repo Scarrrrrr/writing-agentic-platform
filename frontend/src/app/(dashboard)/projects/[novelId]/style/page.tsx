@@ -56,11 +56,11 @@ export default function StylePage() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [sampleContent, setSampleContent] = useState('');
-  const [sampleSource, setSampleSource] = useState('');
+  const [sampleTitle, setSampleTitle] = useState('');
 
   const uploadMutation = useMutation({
-    mutationFn: () => api.styles.uploadSample(novelId, { content: sampleContent, source: sampleSource || undefined }),
-    onSuccess: () => { queryClient.invalidateQueries({ queryKey: ['style-samples', novelId] }); toast.success('样本已上传'); setDialogOpen(false); setSampleContent(''); setSampleSource(''); },
+    mutationFn: () => api.styles.uploadSample(novelId, { content: sampleContent, title: sampleTitle || undefined }),
+    onSuccess: () => { queryClient.invalidateQueries({ queryKey: ['style-samples', novelId] }); toast.success('样本已上传'); setDialogOpen(false); setSampleContent(''); setSampleTitle(''); },
   });
 
   const deleteMutation = useMutation({
@@ -101,15 +101,15 @@ export default function StylePage() {
           <CardHeader>
             <CardTitle className="text-base">
               风格分析状态
-              <Badge variant={profile.status === 'completed' ? 'default' : 'secondary'} className="ml-2">
-                {profile.status === 'completed' ? '已完成' : profile.status === 'analyzing' ? '分析中' : '待分析'}
+              <Badge variant={profile.analysis_status === 'completed' ? 'default' : 'secondary'} className="ml-2">
+                {profile.analysis_status === 'completed' ? '已完成' : profile.analysis_status === 'processing' ? '分析中' : '待分析'}
               </Badge>
             </CardTitle>
           </CardHeader>
-          {profile.status === 'completed' && (
+          {profile.analysis_status === 'completed' && (
             <CardContent>
               <pre className="text-xs bg-muted p-3 rounded-md overflow-auto max-h-48">
-                {JSON.stringify(profile.fingerprint, null, 2)}
+                {JSON.stringify(profile.style_fingerprint, null, 2)}
               </pre>
             </CardContent>
           )}
@@ -126,7 +126,7 @@ export default function StylePage() {
             <CardContent className="p-4 space-y-2">
               <div className="flex items-start justify-between">
                 <div>
-                  <p className="text-xs text-muted-foreground">{sample.source || '手动输入'}</p>
+                  <p className="text-xs text-muted-foreground">{sample.title || '手动输入'}</p>
                   <p className="text-xs text-muted-foreground">{new Date(sample.created_at).toLocaleDateString()}</p>
                 </div>
                 <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => setDeleteId(sample.id)}>
@@ -146,8 +146,8 @@ export default function StylePage() {
           </DialogHeader>
           <div className="space-y-4">
             <div className="space-y-2">
-              <Label>来源（可选）</Label>
-              <Input value={sampleSource} onChange={(e) => setSampleSource(e.target.value)} placeholder="如：某位作家的作品片段" />
+              <Label>标题（可选）</Label>
+              <Input value={sampleTitle} onChange={(e) => setSampleTitle(e.target.value)} placeholder="如：某位作家的作品片段" />
             </div>
             <div className="space-y-2">
               <Label>样本内容 *</Label>

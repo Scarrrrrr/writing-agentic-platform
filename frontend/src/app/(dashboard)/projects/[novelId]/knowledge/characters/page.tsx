@@ -12,6 +12,13 @@ import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import {
   Dialog,
   DialogContent,
   DialogHeader,
@@ -33,9 +40,10 @@ import { EmptyState } from '@/components/common/empty-state';
 import { toast } from 'sonner';
 import { AppBreadcrumb } from '@/components/layout/breadcrumb';
 import { useNovel } from '@/hooks/use-novel';
-import type { Character, CreateCharacterDTO } from '@/types/character';
+import type { Character, CreateCharacterDTO, CharacterRole } from '@/types/character';
+import { CHARACTER_ROLES } from '@/types/character';
 
-const emptyForm: CreateCharacterDTO = { name: '', description: '', personality: '', background: '', tags: [] };
+const emptyForm: CreateCharacterDTO = { name: '', role: 'supporting', description: '', personality: '', background: '', tags: [] };
 
 export default function CharactersPage() {
   const params = useParams();
@@ -70,7 +78,7 @@ export default function CharactersPage() {
   const closeDialog = () => { setDialogOpen(false); setEditingId(null); setForm(emptyForm); };
 
   const handleEdit = (char: Character) => {
-    setForm({ name: char.name, description: char.description || '', personality: char.personality || '', background: char.background || '', tags: char.tags || [] });
+    setForm({ name: char.name, role: char.role, description: char.description || '', personality: char.personality || '', background: char.background || '', tags: char.tags || [] });
     setEditingId(char.id);
     setDialogOpen(true);
   };
@@ -144,7 +152,16 @@ export default function CharactersPage() {
               <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="如：张三" />
             </div>
             <div className="space-y-2">
-              <Label>角色描述</Label>
+              <Label>角色定位</Label>
+              <Select value={form.role} onValueChange={(v) => setForm({ ...form, role: (v as CharacterRole) })}>
+                <SelectTrigger><SelectValue placeholder="选择角色定位" /></SelectTrigger>
+                <SelectContent>
+                  {CHARACTER_ROLES.map((r) => <SelectItem key={r.value} value={r.value}>{r.label}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-2">
+              <Label>角色描述 *</Label>
               <Textarea value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} rows={3} placeholder="外貌、身份、核心特征..." />
             </div>
             <div className="space-y-2">

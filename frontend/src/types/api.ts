@@ -54,19 +54,31 @@ export interface OutlineNode {
   level: number;
 }
 
+export type StyleSampleType = 'narrative' | 'dialogue' | 'description' | 'mixed';
+export type AnalysisStatus = 'pending' | 'processing' | 'completed' | 'failed';
+
 export interface StyleSample {
   id: string;
   novel_id: string;
+  title?: string;
   content: string;
-  source?: string;
+  sample_type: StyleSampleType;
+  word_count: number;
+  embedding_status: AnalysisStatus;
+  file_name?: string;
   created_at: string;
+  updated_at: string;
 }
 
 export interface StyleProfile {
   id: string;
   novel_id: string;
-  fingerprint: Record<string, unknown>;
-  status: 'pending' | 'analyzing' | 'completed' | 'failed';
+  analysis_status: AnalysisStatus;
+  style_fingerprint?: Record<string, unknown>;
+  few_shot_examples: unknown[];
+  sample_count: number;
+  analysis_metadata: Record<string, unknown>;
+  error_message?: string;
   created_at: string;
   updated_at: string;
 }

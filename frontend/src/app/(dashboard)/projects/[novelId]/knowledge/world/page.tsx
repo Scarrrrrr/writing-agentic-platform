@@ -40,10 +40,10 @@ import { EmptyState } from '@/components/common/empty-state';
 import { toast } from 'sonner';
 import { AppBreadcrumb } from '@/components/layout/breadcrumb';
 import { useNovel } from '@/hooks/use-novel';
-import { WORLD_SETTING_CATEGORIES } from '@/types/character';
-import type { WorldSetting, CreateWorldSettingDTO } from '@/types/character';
+import { WORLD_SETTING_CATEGORIES, WORLD_SETTING_CATEGORY_LABEL } from '@/types/character';
+import type { WorldSetting, CreateWorldSettingDTO, WorldSettingCategory } from '@/types/character';
 
-const emptyForm: CreateWorldSettingDTO = { name: '', category: '', description: '' };
+const emptyForm: CreateWorldSettingDTO = { title: '', category: 'other', content: '' };
 
 export default function WorldSettingsPage() {
   const params = useParams();
@@ -78,13 +78,13 @@ export default function WorldSettingsPage() {
   const closeDialog = () => { setDialogOpen(false); setEditingId(null); setForm(emptyForm); };
 
   const handleEdit = (setting: WorldSetting) => {
-    setForm({ name: setting.name, category: setting.category, description: setting.description });
+    setForm({ title: setting.title, category: setting.category, content: setting.content });
     setEditingId(setting.id);
     setDialogOpen(true);
   };
 
   const handleSave = () => {
-    if (!form.name.trim()) { toast.error('请输入设定名称'); return; }
+    if (!form.title.trim()) { toast.error('请输入设定名称'); return; }
     if (editingId) {
       updateMutation.mutate({ id: editingId, data: form });
     } else {
@@ -120,8 +120,8 @@ export default function WorldSettingsPage() {
             <CardContent className="p-4 space-y-2">
               <div className="flex items-start justify-between">
                 <div className="flex items-center gap-2">
-                  <h3 className="font-semibold">{setting.name}</h3>
-                  <Badge variant="outline">{setting.category}</Badge>
+                  <h3 className="font-semibold">{setting.title}</h3>
+                  <Badge variant="outline">{WORLD_SETTING_CATEGORY_LABEL[setting.category] ?? setting.category}</Badge>
                 </div>
                 <div className="flex gap-1">
                   <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => handleEdit(setting)}>
@@ -132,7 +132,7 @@ export default function WorldSettingsPage() {
                   </Button>
                 </div>
               </div>
-              <p className="text-sm text-muted-foreground line-clamp-4">{setting.description}</p>
+              <p className="text-sm text-muted-foreground line-clamp-4">{setting.content}</p>
             </CardContent>
           </Card>
         ))}
@@ -146,20 +146,20 @@ export default function WorldSettingsPage() {
           <div className="space-y-4">
             <div className="space-y-2">
               <Label>设定名称 *</Label>
-              <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="如：星域联邦" />
+              <Input value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="如：星域联邦" />
             </div>
             <div className="space-y-2">
               <Label>分类</Label>
-              <Select value={form.category} onValueChange={(v) => setForm({ ...form, category: v ?? '' })}>
+              <Select value={form.category} onValueChange={(v) => setForm({ ...form, category: (v as WorldSettingCategory) ?? 'other' })}>
                 <SelectTrigger><SelectValue placeholder="选择分类" /></SelectTrigger>
                 <SelectContent>
-                  {WORLD_SETTING_CATEGORIES.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}
+                  {WORLD_SETTING_CATEGORIES.map((c) => <SelectItem key={c.value} value={c.value}>{c.label}</SelectItem>)}
                 </SelectContent>
               </Select>
             </div>
             <div className="space-y-2">
               <Label>详细描述 *</Label>
-              <Textarea value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} rows={6} placeholder="设定描述..." />
+              <Textarea value={form.content} onChange={(e) => setForm({ ...form, content: e.target.value })} rows={6} placeholder="设定描述..." />
             </div>
           </div>
           <DialogFooter>

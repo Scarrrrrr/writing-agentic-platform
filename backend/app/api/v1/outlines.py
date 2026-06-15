@@ -1,4 +1,5 @@
-from fastapi import APIRouter, Depends, Query, UploadFile, File
+from fastapi import APIRouter, Depends, Query
+from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
@@ -22,17 +23,20 @@ async def get_outline(novel_id: str, db: AsyncSession = Depends(get_db)):
     return OutlineResponse.model_validate(outline)
 
 
+class OutlineImportRequest(BaseModel):
+    content: str
+    title: str | None = None
+
+
 @router.post("/novels/{novel_id}/outline/import", response_model=OutlineResponse)
 async def import_outline(
     novel_id: str,
-    file: UploadFile = File(...),
+    data: OutlineImportRequest,
     db: AsyncSession = Depends(get_db),
 ):
-    content = await file.read()
-    text = content.decode("utf-8")
-    title = file.filename or "导入大纲"
+    title = data.title or "导入大纲"
     service = OutlineService(db)
-    outline = await service.import_content(novel_id, text, title)
+    outline = await service.import_content(novel_id, data.content, title)
     return OutlineResponse.model_validate(outline)
 
 
