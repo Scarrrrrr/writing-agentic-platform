@@ -36,6 +36,9 @@ redis_data/
 *.log
 logs/
 
+# Local dev runtime (pid files / logs)
+.dev/
+
 # Coverage
 htmlcov/
 .coverage
