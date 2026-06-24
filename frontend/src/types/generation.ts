@@ -1,17 +1,28 @@
+export type GenerationMode = 'full' | 'draft_only' | 'revise';
+
+export type TaskStatus =
+  | 'pending'
+  | 'running'
+  | 'interrupted'
+  | 'completed'
+  | 'failed'
+  | 'cancelled';
+
+/** Mirrors backend `TaskResponse` (generate / status / resume / cancel). */
 export interface GenerationTask {
   id: string;
+  thread_id?: string;
   novel_id: string;
-  chapter_id: string;
-  status: 'pending' | 'running' | 'interrupted' | 'completed' | 'failed' | 'cancelled';
-  mode: 'full' | 'draft_only' | 'revise_only';
-  model?: string;
-  temperature?: number;
+  chapter_id?: string;
+  mode?: GenerationMode;
+  status: TaskStatus;
   current_node?: string;
-  workflow_nodes: WorkflowNode[];
-  result_content?: string;
-  token_used?: number;
-  cost_usd?: number;
+  nodes_completed: string[];
+  nodes_remaining: string[];
+  interrupt_info?: Record<string, unknown> | null;
+  result_data?: { content?: string; word_count?: number } | null;
   error_message?: string;
+  model_used?: string;
   created_at: string;
   updated_at: string;
 }
@@ -43,13 +54,13 @@ export interface ResumeData {
 }
 
 export interface GenerateParams {
-  mode: 'full' | 'draft_only' | 'revise_only';
+  mode: GenerationMode;
   model?: string;
   temperature?: number;
-  custom_prompt?: string;
+  custom_instructions?: string;
 }
 
-export const TASK_STATUS_MAP: Record<GenerationTask['status'], string> = {
+export const TASK_STATUS_MAP: Record<TaskStatus, string> = {
   pending: '等待中',
   running: '运行中',
   interrupted: '等待审核',
@@ -58,8 +69,24 @@ export const TASK_STATUS_MAP: Record<GenerationTask['status'], string> = {
   cancelled: '已取消',
 };
 
-export const GENERATION_MODE_MAP: Record<GenerationTask['mode'], string> = {
+export const GENERATION_MODE_MAP: Record<GenerationMode, string> = {
   full: '完整流程',
   draft_only: '仅生成草稿',
-  revise_only: '仅修订',
+  revise: '仅修订',
 };
+
+/**
+ * Canonical agent workflow pipeline. The backend drives node status via SSE
+ * events keyed by node name, so each node's `id` must match the emitted name.
+ * Nodes that don't run in a given mode simply stay `pending`.
+ */
+export const WORKFLOW_NODES: WorkflowNode[] = [
+  { id: 'load_context', name: 'load_context', label: '加载上下文', status: 'pending' },
+  { id: 'expand_outline', name: 'expand_outline', label: '扩展大纲', status: 'pending' },
+  { id: 'write_draft', name: 'write_draft', label: '撰写草稿', status: 'pending' },
+  { id: 'critique_style', name: 'critique_style', label: '文风评审', status: 'pending' },
+  { id: 'revise', name: 'revise', label: '修订打磨', status: 'pending' },
+  { id: 'entity_check', name: 'entity_check', label: '实体一致性校验', status: 'pending' },
+  { id: 'update_memory', name: 'update_memory', label: '更新记忆', status: 'pending' },
+  { id: 'save_version', name: 'save_version', label: '保存版本', status: 'pending' },
+];

@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, UploadFile, File, Form
+from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
@@ -11,16 +11,11 @@ router = APIRouter()
 @router.post("/novels/{novel_id}/style-samples", response_model=StyleSampleResponse, status_code=201)
 async def create_style_sample(
     novel_id: str,
-    file: UploadFile = File(...),
-    title: str | None = Form(None),
-    sample_type: str = Form("mixed"),
+    data: StyleSampleCreate,
     db: AsyncSession = Depends(get_db),
 ):
-    content = await file.read()
-    text = content.decode("utf-8")
-    data = StyleSampleCreate(title=title or file.filename, content=text, sample_type=sample_type)
     service = StyleService(db)
-    sample = await service.create_sample(novel_id, data, file_name=file.filename)
+    sample = await service.create_sample(novel_id, data)
     return StyleSampleResponse.model_validate(sample)
 
 

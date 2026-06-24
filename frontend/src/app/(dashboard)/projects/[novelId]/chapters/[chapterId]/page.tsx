@@ -39,38 +39,48 @@ export default function ChapterWorkspacePage() {
 
   const [content, setContent] = useState('');
   const saveChapter = useSaveChapter(novelId, chapterId);
-  const { isGenerating, currentTask, setInterrupt, updateNodeStatus } = useAgentStore();
+  const { isGenerating, currentTask, setInterrupt, updateNodeStatus, setCurrentTask, setIsGenerating } = useAgentStore();
 
   useEffect(() => {
     if (chapter) setContent(chapter.content || '');
   }, [chapter]);
 
   const handleSSEEvent = useCallback((event: SSEEvent) => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const data = event.data as any;
     switch (event.type) {
       case 'token':
         // Token would be appended to editor in real-time
         break;
       case 'node_start':
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        updateNodeStatus((event.data as any).node, 'running');
+        if (data?.node) updateNodeStatus(data.node, 'running');
         break;
       case 'node_complete':
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        updateNodeStatus((event.data as any).node, 'completed', (event.data as any).duration_ms);
+        if (data?.node) updateNodeStatus(data.node, 'completed', data.duration_ms);
         break;
       case 'interrupt':
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        setInterrupt(event.data as any);
+        setInterrupt(data ?? null);
         break;
-      case 'complete':
+      case 'complete': {
         toast.success('生成完成！');
+        const task = useAgentStore.getState().currentTask;
+        if (task) {
+          setCurrentTask({
+            ...task,
+            status: 'completed',
+            current_node: undefined,
+            result_data: { ...task.result_data, word_count: data?.word_count },
+          });
+        }
+        setIsGenerating(false);
         break;
+      }
       case 'error':
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        toast.error('生成错误：' + (event.data as any).message);
+        toast.error('生成错误：' + (data?.message ?? '未知错误'));
+        setIsGenerating(false);
         break;
     }
-  }, [updateNodeStatus, setInterrupt]);
+  }, [updateNodeStatus, setInterrupt, setCurrentTask, setIsGenerating]);
 
   useSSE({
     url: `/generation/tasks/${currentTask?.id}/stream`,

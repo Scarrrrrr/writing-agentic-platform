@@ -105,11 +105,14 @@ export const api = {
       post<StyleSample>(`/novels/${novelId}/style-samples`, data),
     deleteSample: (novelId: string, sampleId: string) =>
       del(`/novels/${novelId}/style-samples/${sampleId}`),
-    analyze: (novelId: string) => post<StyleProfile>(`/novels/${novelId}/style-profiles/analyze`),
-    profile: (novelId: string) => get<StyleProfile>(`/novels/${novelId}/style-profiles/latest`),
+    analyze: (novelId: string) => post<StyleProfile>(`/novels/${novelId}/style-analysis`),
+    profile: (novelId: string) => get<StyleProfile>(`/novels/${novelId}/style-profile`),
   },
   usage: {
-    stats: (novelId?: string) => get<UsageStats>('/usage/stats', novelId ? { novel_id: novelId } : undefined),
+    stats: (novelId?: string) =>
+      novelId
+        ? get<UsageStats>(`/novels/${novelId}/usage`)
+        : get<UsageStats>('/usage/summary'),
   },
 };
 

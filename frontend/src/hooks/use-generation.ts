@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api-client';
 import { useAgentStore } from '@/stores/agent-store';
 import { useNovelStore } from '@/stores/novel-store';
-import type { GenerateParams } from '@/types/generation';
+import { WORKFLOW_NODES, type GenerateParams } from '@/types/generation';
 
 export function useGenerate(novelId: string, chapterId: string) {
   const queryClient = useQueryClient();
@@ -15,7 +15,8 @@ export function useGenerate(novelId: string, chapterId: string) {
     onSuccess: (task) => {
       setCurrentTask(task);
       setIsGenerating(true);
-      setWorkflowNodes(task.workflow_nodes);
+      // Backend drives node status over SSE; seed the pipeline locally.
+      setWorkflowNodes(WORKFLOW_NODES.map((n) => ({ ...n })));
       queryClient.invalidateQueries({ queryKey: ['chapters', novelId] });
     },
   });

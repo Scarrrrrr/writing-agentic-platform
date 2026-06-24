@@ -38,7 +38,7 @@ export function GenerationPanel({ novelId, chapterId }: GenerationPanelProps) {
 
   const handleGenerate = () => {
     generate.mutate({
-      mode: mode as 'full' | 'draft_only' | 'revise_only',
+      mode: mode as 'full' | 'draft_only' | 'revise',
       model,
       temperature: parseFloat(temperature),
     });
@@ -141,8 +141,8 @@ export function GenerationPanel({ novelId, chapterId }: GenerationPanelProps) {
         <Card className="border-green-200 bg-green-50">
           <CardContent className="p-4 text-sm text-green-800">
             生成完成！
-            {currentTask.token_used && `消耗 ${currentTask.token_used} tokens`}
-            {currentTask.cost_usd && ` · $${currentTask.cost_usd.toFixed(4)}`}
+            {typeof currentTask.result_data?.word_count === 'number' &&
+              ` 共 ${currentTask.result_data.word_count} 字`}
           </CardContent>
         </Card>
       )}

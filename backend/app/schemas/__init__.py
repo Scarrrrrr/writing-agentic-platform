@@ -11,7 +11,7 @@ from app.schemas.world_setting import WorldSettingCreate, WorldSettingUpdate, Wo
 from app.schemas.knowledge import KnowledgeSearchRequest, KnowledgeSearchResult, KnowledgeSearchResponse
 from app.schemas.style import StyleSampleCreate, StyleSampleResponse, StyleProfileResponse, StyleAnalysisResponse
 from app.schemas.generation import (
-    GenerateRequest, GenerateResponse, TaskStatusResponse,
+    GenerateRequest, TaskResponse,
     ResumeRequest, RewriteRequest, ContinueRequest,
 )
 from app.schemas.usage import UsageResponse, UsageSummary, DailyUsage, ModelUsage

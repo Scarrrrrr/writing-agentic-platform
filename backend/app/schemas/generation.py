@@ -14,23 +14,18 @@ class GenerateRequest(BaseModel):
     model: str | None = None
 
 
-class GenerateResponse(BaseModel):
-    task_id: UUID
-    thread_id: str | None = None
-    status: TaskStatus
-    current_node: str | None = None
-    stream_url: str
+class TaskResponse(BaseModel):
+    """Unified generation-task representation returned by generate / status / resume / cancel."""
 
-
-class TaskStatusResponse(BaseModel):
-    task_id: UUID
+    id: UUID
     thread_id: str | None = None
     novel_id: UUID
     chapter_id: UUID | None = None
+    mode: str | None = Field(default=None, validation_alias="task_type")
     status: TaskStatus
     current_node: str | None = None
-    nodes_completed: list[str]
-    nodes_remaining: list[str]
+    nodes_completed: list[str] = []
+    nodes_remaining: list[str] = []
     interrupt_info: dict | None = None
     result_data: dict | None = None
     error_message: str | None = None
@@ -38,12 +33,12 @@ class TaskStatusResponse(BaseModel):
     created_at: datetime
     updated_at: datetime
 
-    model_config = {"from_attributes": True}
+    model_config = {"from_attributes": True, "populate_by_name": True}
 
 
 class ResumeRequest(BaseModel):
     action: str = Field(..., pattern="^(approve|reject|modify)$")
-    modifications: dict | None = None
+    modified_content: str | None = None
     feedback: str | None = None
 
 

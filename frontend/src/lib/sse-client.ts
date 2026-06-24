@@ -11,6 +11,7 @@ interface SSEClientOptions {
 class SSEClient {
   private eventSource: EventSource | null = null;
   private reconnectCount = 0;
+  private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private options: SSEClientOptions | null = null;
 
   connect(options: SSEClientOptions) {
@@ -25,6 +26,10 @@ class SSEClient {
 
     eventTypes.forEach(type => {
       this.eventSource!.addEventListener(type, (event: MessageEvent) => {
+        // A native EventSource connection failure is dispatched as a plain
+        // 'error' Event with no `data`. Ignore those here — they carry no
+        // application payload and are handled by `onerror` below.
+        if (event.data == null) return;
         try {
           const data = JSON.parse(event.data);
           options.onEvent({ type, data });
@@ -37,13 +42,17 @@ class SSEClient {
     this.eventSource.onerror = (error) => {
       options.onError?.(error);
       if (options.autoReconnect && this.reconnectCount < (options.maxReconnects || 3)) {
-        setTimeout(() => this.connect(options), 2000 * (this.reconnectCount + 1));
         this.reconnectCount++;
+        this.reconnectTimer = setTimeout(() => this.connect(options), 2000 * this.reconnectCount);
       }
     };
   }
 
   disconnect() {
+    if (this.reconnectTimer) {
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
     this.eventSource?.close();
     this.eventSource = null;
     this.reconnectCount = 0;

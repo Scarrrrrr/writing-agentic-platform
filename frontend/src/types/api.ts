@@ -27,11 +27,27 @@ export interface TokenUsage {
   created_at: string;
 }
 
-export interface UsageStats {
+export interface UsageSummary {
+  total_prompt_tokens: number;
+  total_completion_tokens: number;
   total_tokens: number;
   total_cost_usd: number;
-  today_tokens: number;
-  today_cost_usd: number;
+  total_requests: number;
+}
+
+export interface DailyUsage {
+  date: string;
+  prompt_tokens: number;
+  completion_tokens: number;
+  cost_usd: number;
+  requests: number;
+}
+
+export interface UsageStats {
+  novel_id?: string;
+  period: string;
+  summary: UsageSummary;
+  daily_breakdown: DailyUsage[];
   by_model: Record<string, { tokens: number; cost_usd: number }>;
 }
 

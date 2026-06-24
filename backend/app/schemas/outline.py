@@ -16,13 +16,13 @@ class OutlineResponse(BaseModel):
     novel_id: UUID
     title: str
     content: str | None = None
-    structure: dict | list | None = None
+    nodes: list | dict | None = Field(default=None, validation_alias="structure")
     version: int
     is_active: bool
     created_at: datetime
     updated_at: datetime
 
-    model_config = {"from_attributes": True}
+    model_config = {"from_attributes": True, "populate_by_name": True}
 
 
 class OutlineVersionResponse(BaseModel):

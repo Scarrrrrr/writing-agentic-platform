@@ -15,8 +15,8 @@ from app.core.litellm_client import llm_client
 from app.core.streaming import stream_manager
 from app.database import get_db
 from app.schemas.generation import (
-    ContinueRequest, GenerateRequest, GenerateResponse, ResumeRequest,
-    RewriteRequest, TaskStatusResponse,
+    ContinueRequest, GenerateRequest, ResumeRequest,
+    RewriteRequest, TaskResponse,
 )
 from app.services.generation_service import GenerationService
 from app.services.novel_service import NovelService
@@ -24,7 +24,7 @@ from app.services.novel_service import NovelService
 router = APIRouter()
 
 
-@router.post("/novels/{novel_id}/chapters/{chapter_id}/generate", response_model=GenerateResponse, status_code=202)
+@router.post("/novels/{novel_id}/chapters/{chapter_id}/generate", response_model=TaskResponse, status_code=202)
 async def generate_chapter(
     novel_id: str,
     chapter_id: str,
@@ -38,13 +38,7 @@ async def generate_chapter(
     stream_manager.create_stream(str(task.id))
     asyncio.create_task(_run_generation(str(task.id), novel_id, chapter_id, data))
 
-    return GenerateResponse(
-        task_id=task.id,
-        thread_id=task.thread_id,
-        status=task.status,
-        current_node=task.current_node,
-        stream_url=f"/api/v1/generation/tasks/{task.id}/stream",
-    )
+    return TaskResponse.model_validate(task)
 
 
 @router.get("/generation/tasks/{task_id}/stream")
@@ -61,25 +55,26 @@ async def stream_generation(task_id: str):
     )
 
 
-@router.get("/generation/tasks/{task_id}", response_model=TaskStatusResponse)
+@router.get("/generation/tasks/{task_id}", response_model=TaskResponse)
 async def get_task_status(task_id: str, db: AsyncSession = Depends(get_db)):
     service = GenerationService(db)
     task = await service.get_task(task_id)
-    return TaskStatusResponse.model_validate(task)
+    return TaskResponse.model_validate(task)
 
 
-@router.post("/generation/tasks/{task_id}/resume", status_code=202)
+@router.post("/generation/tasks/{task_id}/resume", response_model=TaskResponse, status_code=202)
 async def resume_task(task_id: str, data: ResumeRequest, db: AsyncSession = Depends(get_db)):
     service = GenerationService(db)
-    task = await service.resume_task(task_id, data.action, data.modifications)
-    return {"task_id": str(task.id), "status": task.status.value}
+    modifications = {"expanded_outline": data.modified_content} if data.modified_content else None
+    task = await service.resume_task(task_id, data.action, modifications)
+    return TaskResponse.model_validate(task)
 
 
-@router.post("/generation/tasks/{task_id}/cancel")
+@router.post("/generation/tasks/{task_id}/cancel", response_model=TaskResponse)
 async def cancel_task(task_id: str, db: AsyncSession = Depends(get_db)):
     service = GenerationService(db)
     task = await service.cancel_task(task_id)
-    return {"task_id": str(task.id), "status": task.status.value}
+    return TaskResponse.model_validate(task)
 
 
 @router.post("/novels/{novel_id}/chapters/{chapter_id}/rewrite")
