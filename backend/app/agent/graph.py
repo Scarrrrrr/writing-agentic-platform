@@ -4,64 +4,86 @@ import structlog
 
 from app.agent.state import NovelWritingState
 from app.agent.nodes import (
-    load_context_node,
+    DEFAULT_QUALITY_THRESHOLD,
+    critique_style_node,
+    entity_check_node,
     expand_outline_node,
-    write_draft_node,
+    load_context_node,
+    revise_node,
     save_version_node,
+    update_memory_node,
+    write_draft_node,
 )
 
 logger = structlog.get_logger()
 
 
 def route_after_critique(state: NovelWritingState) -> str:
-    """Route after critique: revise or proceed to entity check."""
+    """Route after critique: revise the draft or proceed to entity_check.
+
+    Returns the next node name. Falls through to entity_check when no
+    critique result is present (defensive — should not happen in the
+    intended pipeline).
+    """
     critique = state.get("critique")
     revision_count = state.get("revision_count", 0)
     max_revisions = state.get("max_revisions", 3)
 
     if not critique:
-        return "save_version"
+        return "entity_check"
 
-    if critique.get("overall_score", 0) >= 0.80 or revision_count >= max_revisions:
-        return "save_version"
+    score = critique.get("overall_score", 0)
+    if score >= DEFAULT_QUALITY_THRESHOLD or revision_count >= max_revisions:
+        return "entity_check"
 
-    return "write_draft"  # revise
+    return "revise"
 
 
 def build_novel_writing_graph():
     """Build the simplified MVP novel writing graph.
 
-    This is a simplified version without LangGraph dependency for MVP.
-    The actual generation pipeline is handled by the generation API
-    using the streaming manager and mock LLM client.
+    Mirrors the spec graph but without the real LangGraph runtime. The actual
+    streaming pipeline lives in `app.api.v1.generation._run_generation`; this
+    structure exists so node references and routing stay in one place.
 
-    For production, replace with:
+    Production swap-in (LangGraph):
         from langgraph.graph import StateGraph, START, END
         graph = StateGraph(NovelWritingState)
-        graph.add_node("load_context", load_context_node)
-        graph.add_node("expand_outline", expand_outline_node)
-        graph.add_node("write_draft", write_draft_node)
-        graph.add_node("save_version", save_version_node)
+        for name, fn in NODES.items():
+            graph.add_node(name, fn)
         graph.add_edge(START, "load_context")
         graph.add_edge("load_context", "expand_outline")
-        graph.add_edge("expand_outline", "write_draft")
-        graph.add_edge("write_draft", "save_version")
+        graph.add_edge("expand_outline", END)  # interrupt before write_draft
+        graph.add_edge("write_draft", "critique_style")
+        graph.add_conditional_edges("critique_style", route_after_critique,
+            {"revise": "revise", "entity_check": "entity_check"})
+        graph.add_edge("revise", "critique_style")
+        graph.add_edge("entity_check", "update_memory")
+        graph.add_edge("update_memory", "save_version")
         graph.add_edge("save_version", END)
-        return graph.compile()
+        return graph.compile(checkpointer=..., interrupt_before=["write_draft"])
     """
-    # MVP: Return a simple pipeline of node functions
     return {
         "nodes": {
             "load_context": load_context_node,
             "expand_outline": expand_outline_node,
             "write_draft": write_draft_node,
+            "critique_style": critique_style_node,
+            "revise": revise_node,
+            "entity_check": entity_check_node,
+            "update_memory": update_memory_node,
             "save_version": save_version_node,
         },
         "edges": [
             ("load_context", "expand_outline"),
             ("expand_outline", "write_draft"),
-            ("write_draft", "save_version"),
+            ("write_draft", "critique_style"),
+            ("critique_style", route_after_critique),
+            ("revise", "critique_style"),
+            ("entity_check", "update_memory"),
+            ("update_memory", "save_version"),
         ],
+        "interrupt_before": ["write_draft"],
     }
 
 
