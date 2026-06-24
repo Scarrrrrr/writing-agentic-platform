@@ -4,6 +4,13 @@ from fastapi import APIRouter, Depends
 from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.agent.graph import route_after_critique
+from app.agent.nodes import (
+    critique_style_node,
+    entity_check_node,
+    revise_node,
+    update_memory_node,
+)
 from app.core.litellm_client import llm_client
 from app.core.streaming import stream_manager
 from app.database import get_db
@@ -116,8 +123,24 @@ async def continue_writing(
 
 
 async def _run_generation(task_id: str, novel_id: str, chapter_id: str, data: GenerateRequest):
-    """Background task that simulates the generation pipeline."""
+    """Background task that drives the generation pipeline.
+
+    Mirrors the LangGraph node order from the agent spec:
+      load_context -> expand_outline -> write_draft -> critique_style
+      -> (revise <-> critique_style)* -> entity_check -> update_memory -> save_version
+    Mock LLM responses make the loop converge on first try; revise_loop is
+    exercised when overall_score < threshold.
+    """
     from app.database import async_session_factory
+
+    state: dict = {
+        "task_id": task_id,
+        "novel_id": novel_id,
+        "chapter_id": chapter_id,
+        "max_revisions": 3,
+        "revision_count": 0,
+        "memory_context": {},
+    }
 
     try:
         # Node 1: load_context
@@ -129,6 +152,7 @@ async def _run_generation(task_id: str, novel_id: str, chapter_id: str, data: Ge
         if data.mode == "full":
             await stream_manager.emit_node_start(task_id, "expand_outline")
             outline_text = await llm_client.completion([], node_name="expand_outline")
+            state["expanded_outline"] = outline_text
             await stream_manager.emit_node_complete(task_id, "expand_outline", outline_text[:100])
 
         # Node 3: write_draft (streaming)
@@ -138,9 +162,28 @@ async def _run_generation(task_id: str, novel_id: str, chapter_id: str, data: Ge
             content_parts.append(token)
             await stream_manager.emit_token(task_id, token, node="write_draft")
         content = "".join(content_parts)
+        state["draft"] = content
         await stream_manager.emit_node_complete(task_id, "write_draft", content[:100])
 
-        # Node 4: save_version
+        # Nodes 4–5: critique_style <-> revise loop (skipped in draft_only mode)
+        if data.mode != "draft_only":
+            content = await _critique_revise_loop(task_id, state)
+
+            # Node 6: entity_check
+            await stream_manager.emit_node_start(task_id, "entity_check")
+            entity_update = await entity_check_node(state)
+            state.update(entity_update)
+            preview = f"实体 {len(entity_update.get('detected_entities', []))} 个，冲突 {len(entity_update.get('entity_conflicts', []))} 个"
+            await stream_manager.emit_node_complete(task_id, "entity_check", preview)
+
+            # Node 7: update_memory
+            await stream_manager.emit_node_start(task_id, "update_memory")
+            memory_update = await update_memory_node(state)
+            state.update(memory_update)
+            summary = memory_update.get("memory_context", {}).get("latest_chapter_summary", "")
+            await stream_manager.emit_node_complete(task_id, "update_memory", summary[:100])
+
+        # Node 8: save_version
         await stream_manager.emit_node_start(task_id, "save_version")
         async with async_session_factory() as db:
             service = GenerationService(db)
@@ -155,3 +198,28 @@ async def _run_generation(task_id: str, novel_id: str, chapter_id: str, data: Ge
         await stream_manager.emit_error(task_id, "GENERATION_ERROR", str(e), retryable=True)
     finally:
         await stream_manager.close_stream(task_id)
+
+
+async def _critique_revise_loop(task_id: str, state: dict) -> str:
+    """Run critique_style and route through revise until the draft passes.
+
+    Mutates `state` in place and returns the final draft content.
+    """
+    while True:
+        await stream_manager.emit_node_start(task_id, "critique_style")
+        critique_update = await critique_style_node(state)
+        state.update(critique_update)
+        critique = critique_update.get("critique") or {}
+        preview = f"综合 {critique.get('overall_score', 0):.2f}"
+        await stream_manager.emit_node_complete(task_id, "critique_style", preview)
+
+        next_node = route_after_critique(state)
+        if next_node != "revise":
+            return state.get("draft", "")
+
+        await stream_manager.emit_node_start(task_id, "revise")
+        revise_update = await revise_node(state)
+        state.update(revise_update)
+        await stream_manager.emit_node_complete(
+            task_id, "revise", f"第 {state['revision_count']} 次修订完成"
+        )
