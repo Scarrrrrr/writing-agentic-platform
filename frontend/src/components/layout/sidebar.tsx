@@ -2,9 +2,10 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { BookOpen, FileText, Users, Globe, Palette, BarChart3, Settings, Home } from 'lucide-react';
+import { BookOpen, FileText, Users, Globe, Palette, BarChart3, Settings, Home, Feather } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useUIStore } from '@/stores/ui-store';
+import { useNovel } from '@/hooks/use-novel';
 import { ScrollArea } from '@/components/ui/scroll-area';
 
 interface SidebarProps {
@@ -16,7 +17,15 @@ const mainNav = [
   { href: '/usage', label: '用量统计', icon: BarChart3 },
 ];
 
-function getNovelNav(novelId: string) {
+function getNovelNav(novelId: string, workType?: string) {
+  if (workType === 'short') {
+    return [
+      { href: `/projects/${novelId}`, label: '项目概览', icon: BookOpen },
+      { href: `/projects/${novelId}/short-story`, label: '短篇工作台', icon: Feather },
+      { href: `/projects/${novelId}/style`, label: '文风管理', icon: Palette },
+      { href: `/projects/${novelId}/settings`, label: '项目设置', icon: Settings },
+    ];
+  }
   return [
     { href: `/projects/${novelId}`, label: '项目概览', icon: BookOpen },
     { href: `/projects/${novelId}/outline`, label: '大纲编辑', icon: FileText },
@@ -32,7 +41,8 @@ function getNovelNav(novelId: string) {
 export function Sidebar({ novelId }: SidebarProps) {
   const pathname = usePathname();
   const { sidebarCollapsed } = useUIStore();
-  const novelNav = novelId ? getNovelNav(novelId) : [];
+  const { data: novel } = useNovel(novelId ?? '');
+  const novelNav = novelId ? getNovelNav(novelId, novel?.work_type) : [];
 
   if (sidebarCollapsed) return null;
 

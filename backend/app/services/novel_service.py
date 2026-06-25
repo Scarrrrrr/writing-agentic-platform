@@ -19,6 +19,7 @@ class NovelService:
         novel = Novel(
             user_id=uuid.UUID(user_id),
             title=data.title,
+            work_type=data.work_type,
             genre=data.genre,
             target_word_count=data.target_word_count,
             target_audience=data.target_audience,

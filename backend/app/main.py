@@ -6,7 +6,7 @@ from fastapi.responses import JSONResponse
 
 from app.config import settings
 from app.core.exceptions import AppException
-from app.api.v1 import novels, chapters, outlines, characters, world_settings, knowledge, generation, styles, usage
+from app.api.v1 import novels, chapters, outlines, characters, world_settings, knowledge, generation, styles, usage, short_stories
 
 logger = structlog.get_logger()
 
@@ -57,5 +57,6 @@ app.include_router(characters.router, prefix="/api/v1", tags=["characters"])
 app.include_router(world_settings.router, prefix="/api/v1", tags=["world-settings"])
 app.include_router(knowledge.router, prefix="/api/v1", tags=["knowledge"])
 app.include_router(generation.router, prefix="/api/v1", tags=["generation"])
+app.include_router(short_stories.router, prefix="/api/v1", tags=["short-stories"])
 app.include_router(styles.router, prefix="/api/v1", tags=["styles"])
 app.include_router(usage.router, prefix="/api/v1", tags=["usage"])

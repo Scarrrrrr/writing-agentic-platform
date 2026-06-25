@@ -3,11 +3,12 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field
 
-from app.models.novel import NovelGenre, NovelStatus
+from app.models.novel import NovelGenre, NovelStatus, WorkType
 
 
 class NovelCreate(BaseModel):
     title: str = Field(..., min_length=1, max_length=200)
+    work_type: WorkType = WorkType.long
     genre: NovelGenre = NovelGenre.other
     target_word_count: int | None = Field(None, ge=1000, le=5000000)
     target_audience: str | None = Field(None, max_length=200)
@@ -28,6 +29,7 @@ class NovelUpdate(BaseModel):
 class NovelResponse(BaseModel):
     id: UUID
     title: str
+    work_type: WorkType
     genre: NovelGenre
     target_word_count: int | None = None
     target_audience: str | None = None
@@ -46,6 +48,7 @@ class NovelResponse(BaseModel):
 class NovelListResponse(BaseModel):
     id: UUID
     title: str
+    work_type: WorkType
     genre: NovelGenre
     status: NovelStatus
     chapter_count: int

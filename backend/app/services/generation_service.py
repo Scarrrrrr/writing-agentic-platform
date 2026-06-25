@@ -60,6 +60,39 @@ class GenerationService:
         logger.info("generation_task_created", task_id=str(task.id), mode=data.mode)
         return task
 
+    async def create_short_story_task(self, novel_id: str, request_params: dict) -> GenerationTask:
+        """Create a generation task for a one-shot short story (no chapter)."""
+        nodes = ["write_story", "critique_story", "save_version"]
+        task = GenerationTask(
+            novel_id=uuid.UUID(novel_id),
+            chapter_id=None,
+            thread_id=str(uuid.uuid4()),
+            task_type="short_story",
+            status=TaskStatus.running,
+            current_node=nodes[0],
+            nodes_completed=[],
+            nodes_remaining=nodes,
+            request_params=request_params,
+            model_used=request_params.get("model") or "mock-gpt-4",
+        )
+        self.db.add(task)
+        await self.db.flush()
+        await self.db.refresh(task)
+        logger.info("short_story_task_created", task_id=str(task.id))
+        return task
+
+    async def complete_short_story_task(self, task_id: str, content: str, critique: dict | None = None) -> GenerationTask:
+        """Mark a short-story task complete. Body persistence is handled by ShortStoryService."""
+        task = await self.get_task(task_id)
+        task.status = TaskStatus.completed
+        task.current_node = None
+        task.completed_at = datetime.now(timezone.utc)
+        task.result_data = {"content": content, "word_count": len(content), "critique": critique}
+        await self.db.flush()
+        await self.db.refresh(task)
+        logger.info("short_story_task_completed", task_id=str(task.id))
+        return task
+
     async def get_task(self, task_id: str) -> GenerationTask:
         result = await self.db.execute(
             select(GenerationTask).where(GenerationTask.id == uuid.UUID(task_id))

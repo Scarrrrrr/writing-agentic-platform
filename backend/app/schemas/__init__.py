@@ -6,6 +6,10 @@ from app.schemas.chapter import (
     AnnotationCreate, AnnotationResponse,
 )
 from app.schemas.outline import OutlineUpsert, OutlineResponse, OutlineVersionResponse
+from app.schemas.short_story import (
+    ShortStoryDesignRequest, ShortStoryDesignUpsert,
+    ShortStoryDesignResponse, ShortStoryGenerateRequest,
+)
 from app.schemas.character import CharacterCreate, CharacterUpdate, CharacterResponse
 from app.schemas.world_setting import WorldSettingCreate, WorldSettingUpdate, WorldSettingResponse
 from app.schemas.knowledge import KnowledgeSearchRequest, KnowledgeSearchResult, KnowledgeSearchResponse

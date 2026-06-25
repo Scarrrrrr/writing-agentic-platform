@@ -1,6 +1,9 @@
+export type WorkType = 'long' | 'short';
+
 export interface Novel {
   id: string;
   title: string;
+  work_type: WorkType;
   description?: string;
   genre?: string;
   status: 'drafting' | 'in_progress' | 'completed' | 'archived';
@@ -16,6 +19,7 @@ export interface Novel {
 
 export interface CreateNovelDTO {
   title: string;
+  work_type?: WorkType;
   description?: string | null;
   genre?: string;
   target_word_count?: number | null;
@@ -54,6 +58,17 @@ export const GENRES = [
 export const GENRE_LABEL_MAP: Record<string, string> = Object.fromEntries(
   GENRES.map((g) => [g.value, g.label]),
 );
+
+/** Work type values matching backend WorkType */
+export const WORK_TYPES = [
+  { value: 'long', label: '长篇小说', desc: '多章节连载，含大纲、跨章记忆与一致性追踪' },
+  { value: 'short', label: '短篇小说', desc: '一次性成文，单一立意与冲突，无章节结构' },
+] as const;
+
+export const WORK_TYPE_LABEL_MAP: Record<WorkType, string> = {
+  long: '长篇',
+  short: '短篇',
+};
 
 export const NOVEL_STATUS_MAP: Record<Novel['status'], string> = {
   drafting: '草稿',

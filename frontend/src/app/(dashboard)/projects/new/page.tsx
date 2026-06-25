@@ -5,8 +5,9 @@ import { useRouter } from 'next/navigation';
 import { ArrowLeft } from 'lucide-react';
 import Link from 'next/link';
 import { useCreateNovel } from '@/hooks/use-novel';
-import { GENRES } from '@/types/novel';
-import type { CreateNovelDTO } from '@/types/novel';
+import { GENRES, WORK_TYPES } from '@/types/novel';
+import type { CreateNovelDTO, WorkType } from '@/types/novel';
+import { cn } from '@/lib/utils';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -26,6 +27,7 @@ export default function NewProjectPage() {
   const createNovel = useCreateNovel();
   const [form, setForm] = useState({
     title: '',
+    work_type: 'long' as WorkType,
     description: '',
     genre: '',
     global_instructions: '',
@@ -40,13 +42,15 @@ export default function NewProjectPage() {
     try {
       const payload: CreateNovelDTO = {
         title: form.title.trim(),
+        work_type: form.work_type,
         description: form.description.trim() || undefined,
         genre: form.genre || undefined,
         global_instructions: form.global_instructions.trim() || undefined,
       };
       const novel = await createNovel.mutateAsync(payload);
       toast.success('项目创建成功！');
-      router.push(`/projects/${novel.id}`);
+      // Short stories go straight to the one-shot workspace.
+      router.push(form.work_type === 'short' ? `/projects/${novel.id}/short-story` : `/projects/${novel.id}`);
     } catch (err) {
       toast.error('创建失败：' + (err as Error).message);
     }
@@ -66,7 +70,29 @@ export default function NewProjectPage() {
         <CardContent>
           <form onSubmit={handleSubmit} className="space-y-6">
             <div className="space-y-2">
-              <Label htmlFor="title">小说标题 *</Label>
+              <Label>作品类型 *</Label>
+              <div className="grid grid-cols-2 gap-3">
+                {WORK_TYPES.map((wt) => (
+                  <button
+                    key={wt.value}
+                    type="button"
+                    onClick={() => setForm({ ...form, work_type: wt.value })}
+                    className={cn(
+                      'rounded-lg border p-4 text-left transition-colors',
+                      form.work_type === wt.value
+                        ? 'border-primary bg-primary/5 ring-1 ring-primary'
+                        : 'hover:bg-accent'
+                    )}
+                  >
+                    <div className="font-medium">{wt.label}</div>
+                    <div className="mt-1 text-xs text-muted-foreground">{wt.desc}</div>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="title">{form.work_type === 'short' ? '短篇标题 *' : '小说标题 *'}</Label>
               <Input
                 id="title"
                 placeholder="请输入小说标题"

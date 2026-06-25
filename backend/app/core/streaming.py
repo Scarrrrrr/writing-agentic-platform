@@ -98,8 +98,17 @@ class StreamManager:
 
     async def stream_events(self, task_id: str) -> AsyncGenerator[str, None]:
         """Consume SSE events from a stream. Used by the SSE endpoint."""
+        # The producer creates the stream synchronously before returning the
+        # task id, but the SSE client may connect a hair earlier than the
+        # producer registers it (or just after a reconnect). Wait briefly
+        # before giving up so we don't surface a spurious "Stream not found".
         queue = self.get_stream(task_id)
-        if not queue:
+        for _ in range(20):
+            if queue is not None:
+                break
+            await asyncio.sleep(0.1)
+            queue = self.get_stream(task_id)
+        if queue is None:
             yield SSEEvent("error", {"error_code": "STREAM_NOT_FOUND", "message": "Stream not found"}).to_sse()
             return
 

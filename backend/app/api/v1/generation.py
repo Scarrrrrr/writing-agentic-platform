@@ -1,4 +1,5 @@
 import asyncio
+import uuid
 
 from fastapi import APIRouter, Depends
 from fastapi.responses import StreamingResponse
@@ -127,11 +128,42 @@ async def _run_generation(task_id: str, novel_id: str, chapter_id: str, data: Ge
     exercised when overall_score < threshold.
     """
     from app.database import async_session_factory
+    from app.models.chapter import Chapter
+    from app.models.novel import Novel
+    from sqlalchemy import select
+
+    # Load chapter & novel context up front so prompts are non-empty in
+    # real-LLM mode. (Mock mode ignores messages, but real providers reject
+    # empty `messages`.)
+    chapter_title = chapter_outline = novel_title = novel_genre = global_instructions = ""
+    async with async_session_factory() as db:
+        chapter = (await db.execute(select(Chapter).where(Chapter.id == uuid.UUID(chapter_id)))).scalar_one_or_none()
+        novel = (await db.execute(select(Novel).where(Novel.id == uuid.UUID(novel_id)))).scalar_one_or_none()
+        if chapter:
+            chapter_title = chapter.title or ""
+            chapter_outline = chapter.outline_content or ""
+        if novel:
+            novel_title = novel.title or ""
+            novel_genre = getattr(novel.genre, "value", None) or str(novel.genre or "")
+            global_instructions = novel.global_instructions or ""
+
+    brief = (
+        f"《{novel_title or '未命名作品'}》（题材：{novel_genre or '不限'}）\n"
+        f"全局写作要求：{global_instructions or '无'}\n"
+        f"本章标题：{chapter_title or '未命名章节'}\n"
+        f"本章大纲：{chapter_outline or '（暂无大纲，请根据标题与题材合理展开）'}"
+    )
+    extra = f"\n\n额外指令：{data.custom_instructions}" if data.custom_instructions else ""
 
     state: dict = {
         "task_id": task_id,
         "novel_id": novel_id,
         "chapter_id": chapter_id,
+        "model": data.model,
+        "temperature": data.temperature,
+        "max_tokens": data.max_tokens,
+        "chapter_outline": chapter_outline or chapter_title,
+        "novel_global_instructions": global_instructions,
         "max_revisions": 3,
         "revision_count": 0,
         "memory_context": {},
@@ -140,20 +172,41 @@ async def _run_generation(task_id: str, novel_id: str, chapter_id: str, data: Ge
     try:
         # Node 1: load_context
         await stream_manager.emit_node_start(task_id, "load_context")
-        await asyncio.sleep(0.5)
+        await asyncio.sleep(0.3)
         await stream_manager.emit_node_complete(task_id, "load_context", "上下文加载完成")
 
         # Node 2: expand_outline (only for full mode)
         if data.mode == "full":
             await stream_manager.emit_node_start(task_id, "expand_outline")
-            outline_text = await llm_client.completion([], node_name="expand_outline")
+            outline_messages = [
+                {"role": "system", "content": "你是一位资深小说策划专家，请将本章大纲扩展为详细的场景级细纲。"},
+                {"role": "user", "content": brief + extra},
+            ]
+            outline_text = await llm_client.completion(
+                outline_messages,
+                model=data.model,
+                temperature=data.temperature,
+                max_tokens=data.max_tokens,
+                node_name="expand_outline",
+            )
             state["expanded_outline"] = outline_text
             await stream_manager.emit_node_complete(task_id, "expand_outline", outline_text[:100])
 
         # Node 3: write_draft (streaming)
         await stream_manager.emit_node_start(task_id, "write_draft")
+        writing_brief = state.get("expanded_outline") or brief
+        draft_messages = [
+            {"role": "system", "content": "你是一位专业小说作家，文笔细腻。请根据写作纲要创作本章正文，直接输出正文，不要附加解释或标题。"},
+            {"role": "user", "content": writing_brief + extra},
+        ]
         content_parts = []
-        async for token in llm_client.acompletion_stream([], node_name="write_draft"):
+        async for token in llm_client.acompletion_stream(
+            draft_messages,
+            model=data.model,
+            temperature=data.temperature,
+            max_tokens=data.max_tokens,
+            node_name="write_draft",
+        ):
             content_parts.append(token)
             await stream_manager.emit_token(task_id, token, node="write_draft")
         content = "".join(content_parts)

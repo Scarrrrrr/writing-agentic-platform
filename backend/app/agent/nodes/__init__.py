@@ -110,6 +110,7 @@ async def critique_style_node(state: NovelWritingState) -> dict:
 
     raw = await llm_client.completion(
         messages,
+        model=state.get("model"),
         temperature=0.3,
         max_tokens=2000,
         node_name="critique_style",
@@ -152,6 +153,7 @@ async def revise_node(state: NovelWritingState) -> dict:
 
     revised = await llm_client.completion(
         messages,
+        model=state.get("model"),
         temperature=0.5,
         max_tokens=state.get("max_tokens", 8000),
         node_name="revise",
@@ -193,6 +195,7 @@ async def entity_check_node(state: NovelWritingState) -> dict:
 
     raw = await llm_client.completion(
         messages,
+        model=state.get("model"),
         temperature=0.2,
         max_tokens=1500,
         node_name="entity_check",
@@ -225,6 +228,7 @@ async def update_memory_node(state: NovelWritingState) -> dict:
 
     summary = await llm_client.completion(
         messages,
+        model=state.get("model"),
         temperature=0.3,
         max_tokens=400,
         node_name="update_memory",

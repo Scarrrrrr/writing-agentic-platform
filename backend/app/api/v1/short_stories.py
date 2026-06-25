@@ -1,0 +1,156 @@
+"""API routes for the short-story design & generation workflow."""
+
+import asyncio
+
+from fastapi import APIRouter, Depends
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.agent.short_story_nodes import (
+    build_write_messages,
+    critique_story_node,
+    design_story_node,
+    revise_story_node,
+    route_after_story_critique,
+)
+from app.core.litellm_client import llm_client
+from app.core.streaming import stream_manager
+from app.database import get_db
+from app.schemas.generation import TaskResponse
+from app.schemas.short_story import (
+    ShortStoryDesignRequest,
+    ShortStoryDesignResponse,
+    ShortStoryDesignUpsert,
+    ShortStoryGenerateRequest,
+)
+from app.services.generation_service import GenerationService
+from app.services.novel_service import NovelService
+from app.services.short_story_service import ShortStoryService
+
+router = APIRouter()
+
+
+@router.get("/novels/{novel_id}/short-story", response_model=ShortStoryDesignResponse)
+async def get_short_story(novel_id: str, db: AsyncSession = Depends(get_db)):
+    design = await ShortStoryService(db).get_design(novel_id)
+    return ShortStoryDesignResponse.model_validate(design)
+
+
+@router.put("/novels/{novel_id}/short-story", response_model=ShortStoryDesignResponse)
+async def save_short_story_design(
+    novel_id: str, data: ShortStoryDesignUpsert, db: AsyncSession = Depends(get_db)
+):
+    # Ensure the novel exists before writing a blueprint for it.
+    await NovelService(db).get_by_id(novel_id)
+    design = await ShortStoryService(db).upsert_design(novel_id, data)
+    await db.commit()
+    return ShortStoryDesignResponse.model_validate(design)
+
+
+@router.post("/novels/{novel_id}/short-story/design", response_model=ShortStoryDesignResponse)
+async def ai_design_short_story(
+    novel_id: str, data: ShortStoryDesignRequest, db: AsyncSession = Depends(get_db)
+):
+    """Generate a story blueprint from a one-line premise and persist it."""
+    await NovelService(db).get_by_id(novel_id)
+    blueprint = await design_story_node(
+        premise=data.premise,
+        genre=data.genre.value,
+        tone=data.tone,
+        target_word_count=data.target_word_count,
+        custom_instructions=data.custom_instructions,
+    )
+    design = await ShortStoryService(db).apply_ai_design(novel_id, blueprint)
+    await db.commit()
+    return ShortStoryDesignResponse.model_validate(design)
+
+
+@router.post("/novels/{novel_id}/short-story/generate", response_model=TaskResponse, status_code=202)
+async def generate_short_story(
+    novel_id: str, data: ShortStoryGenerateRequest, db: AsyncSession = Depends(get_db)
+):
+    # Blueprint must exist before generating the body.
+    await ShortStoryService(db).get_design(novel_id)
+    task = await GenerationService(db).create_short_story_task(novel_id, data.model_dump())
+    await db.commit()
+
+    stream_manager.create_stream(str(task.id))
+    asyncio.create_task(_run_short_story_generation(str(task.id), novel_id, data))
+
+    return TaskResponse.model_validate(task)
+
+
+async def _run_short_story_generation(task_id: str, novel_id: str, data: ShortStoryGenerateRequest):
+    """Background pipeline: write_story -> (critique_story <-> revise_story) -> save.
+
+    Short-story flow: one-shot body, then optional auto-revise loop. No
+    cross-chapter memory, no entity check.
+    """
+    from app.database import async_session_factory
+
+    try:
+        # Load the blueprint.
+        async with async_session_factory() as db:
+            design = await ShortStoryService(db).get_design(novel_id)
+            blueprint = {
+                "logline": design.logline,
+                "theme": design.theme,
+                "tone": design.tone,
+                "central_conflict": design.central_conflict,
+                "protagonist": design.protagonist,
+                "setting": design.setting,
+                "structure": design.structure,
+                "ending": design.ending,
+                "target_word_count": design.target_word_count,
+            }
+
+        # Node 1: write_story (streaming).
+        await stream_manager.emit_node_start(task_id, "write_story")
+        messages = build_write_messages(blueprint, data.custom_instructions)
+        parts: list[str] = []
+        async for token in llm_client.acompletion_stream(
+            messages,
+            temperature=data.temperature,
+            max_tokens=data.max_tokens,
+            model=data.model,
+            node_name="write_story",
+        ):
+            parts.append(token)
+            await stream_manager.emit_token(task_id, token, node="write_story")
+        content = "".join(parts)
+        await stream_manager.emit_node_complete(task_id, "write_story", content[:100])
+
+        # Nodes 2-3: critique_story <-> revise_story loop.
+        critique: dict | None = None
+        if data.auto_revise:
+            revision_count = 0
+            while True:
+                await stream_manager.emit_node_start(task_id, "critique_story")
+                critique = await critique_story_node(blueprint, content)
+                await stream_manager.emit_node_complete(
+                    task_id, "critique_story", f"综合 {critique.get('overall_score', 0):.2f}"
+                )
+
+                if route_after_story_critique(critique, revision_count) != "revise":
+                    break
+
+                await stream_manager.emit_node_start(task_id, "revise_story")
+                content = await revise_story_node(blueprint, content, critique)
+                revision_count += 1
+                await stream_manager.emit_node_complete(
+                    task_id, "revise_story", f"第 {revision_count} 次修订完成"
+                )
+
+        # Node 4: save.
+        await stream_manager.emit_node_start(task_id, "save_version")
+        async with async_session_factory() as db:
+            await ShortStoryService(db).save_content(novel_id, content, critique)
+            await GenerationService(db).complete_short_story_task(task_id, content, critique)
+            await db.commit()
+
+        await stream_manager.emit_complete(task_id, novel_id, 1, len(content))
+        await stream_manager.emit_node_complete(task_id, "save_version")
+
+    except Exception as e:
+        await stream_manager.emit_error(task_id, "GENERATION_ERROR", str(e), retryable=True)
+    finally:
+        await stream_manager.close_stream(task_id)

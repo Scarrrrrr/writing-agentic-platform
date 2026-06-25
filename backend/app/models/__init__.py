@@ -1,8 +1,9 @@
 from app.models.base import Base
 from app.models.user import User
-from app.models.novel import Novel, NovelGenre, NovelStatus
+from app.models.novel import Novel, NovelGenre, NovelStatus, WorkType
 from app.models.chapter import Chapter, ChapterStatus, ChapterVersion, GenerationSource, Annotation, AnnotationType
 from app.models.outline import Outline, OutlineVersion
+from app.models.short_story import ShortStoryDesign, ShortStoryStatus
 from app.models.character import Character, CharacterRole
 from app.models.world_setting import WorldSetting, WorldSettingCategory
 from app.models.knowledge import KnowledgeEmbedding, EmbeddingSourceType
@@ -12,9 +13,10 @@ from app.models.generation import GenerationTask, TaskStatus, TokenUsageLog
 __all__ = [
     "Base",
     "User",
-    "Novel", "NovelGenre", "NovelStatus",
+    "Novel", "NovelGenre", "NovelStatus", "WorkType",
     "Chapter", "ChapterStatus", "ChapterVersion", "GenerationSource", "Annotation", "AnnotationType",
     "Outline", "OutlineVersion",
+    "ShortStoryDesign", "ShortStoryStatus",
     "Character", "CharacterRole",
     "WorldSetting", "WorldSettingCategory",
     "KnowledgeEmbedding", "EmbeddingSourceType",

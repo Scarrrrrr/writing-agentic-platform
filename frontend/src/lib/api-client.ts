@@ -4,6 +4,7 @@ import type { Novel, CreateNovelDTO, UpdateNovelDTO, NovelFilters } from '@/type
 import type { Chapter, CreateChapterDTO, UpdateChapterDTO, ChapterVersion } from '@/types/chapter';
 import type { Character, CreateCharacterDTO, WorldSetting, CreateWorldSettingDTO } from '@/types/character';
 import type { GenerationTask, GenerateParams, ResumeData } from '@/types/generation';
+import type { ShortStoryDesign, AiDesignRequest, SaveDesignDTO, ShortStoryGenerateParams } from '@/types/short-story';
 import type { PaginatedResponse, UsageStats, Outline, OutlineNode, StyleSample, StyleProfile } from '@/types/api';
 
 const apiClient = axios.create({
@@ -98,6 +99,15 @@ export const api = {
       post<GenerationTask>(`/generation/tasks/${taskId}/resume`, data),
     cancel: (taskId: string) => post<GenerationTask>(`/generation/tasks/${taskId}/cancel`),
     status: (taskId: string) => get<GenerationTask>(`/generation/tasks/${taskId}`),
+  },
+  shortStory: {
+    get: (novelId: string) => get<ShortStoryDesign>(`/novels/${novelId}/short-story`),
+    saveDesign: (novelId: string, data: SaveDesignDTO) =>
+      put<ShortStoryDesign>(`/novels/${novelId}/short-story`, data),
+    aiDesign: (novelId: string, data: AiDesignRequest) =>
+      post<ShortStoryDesign>(`/novels/${novelId}/short-story/design`, data),
+    generate: (novelId: string, params: ShortStoryGenerateParams) =>
+      post<GenerationTask>(`/novels/${novelId}/short-story/generate`, params),
   },
   styles: {
     samples: (novelId: string) => getItems<StyleSample>(`/novels/${novelId}/style-samples`),
