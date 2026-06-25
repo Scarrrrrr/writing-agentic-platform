@@ -86,6 +86,21 @@ export interface StyleSample {
   updated_at: string;
 }
 
+export type KnowledgeSourceType = 'character' | 'world_setting' | 'chapter_summary' | 'style_sample';
+
+export interface KnowledgeSearchResult {
+  id: string;
+  chunk_text: string;
+  source_type: KnowledgeSourceType;
+  source_id?: string;
+  score: number;
+  metadata: Record<string, unknown>;
+}
+
+export interface KnowledgeSearchResponse {
+  results: KnowledgeSearchResult[];
+}
+
 export interface StyleProfile {
   id: string;
   novel_id: string;

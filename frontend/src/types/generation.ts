@@ -20,7 +20,11 @@ export interface GenerationTask {
   nodes_completed: string[];
   nodes_remaining: string[];
   interrupt_info?: Record<string, unknown> | null;
-  result_data?: { content?: string; word_count?: number } | null;
+  result_data?: {
+    content?: string;
+    word_count?: number;
+    token_usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number };
+  } | null;
   error_message?: string;
   model_used?: string;
   created_at: string;

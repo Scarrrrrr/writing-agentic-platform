@@ -1,10 +1,10 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useParams } from 'next/navigation';
 import dynamic from 'next/dynamic';
 import { Save, FileText } from 'lucide-react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api-client';
 import { useSaveChapter } from '@/hooks/use-editor';
 import { useAgentStore } from '@/stores/agent-store';
@@ -39,19 +39,36 @@ export default function ChapterWorkspacePage() {
 
   const [content, setContent] = useState('');
   const saveChapter = useSaveChapter(novelId, chapterId);
+  const queryClient = useQueryClient();
   const { isGenerating, currentTask, setInterrupt, updateNodeStatus, setCurrentTask, setIsGenerating } = useAgentStore();
 
+  // Buffered streaming text accumulated from SSE `token` events for write_draft.
+  // We flush on a microtask via state so the editor re-renders smoothly.
+  const streamBufferRef = useRef('');
+  const streamingRef = useRef(false);
+
   useEffect(() => {
-    if (chapter) setContent(chapter.content || '');
+    if (chapter && !streamingRef.current) setContent(chapter.content || '');
   }, [chapter]);
 
   const handleSSEEvent = useCallback((event: SSEEvent) => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const data = event.data as any;
     switch (event.type) {
-      case 'token':
-        // Token would be appended to editor in real-time
+      case 'token': {
+        if (data?.node && data.node !== 'write_draft') break;
+        if (typeof data?.text !== 'string') break;
+        if (!streamingRef.current) {
+          streamingRef.current = true;
+          streamBufferRef.current = '';
+          setContent('');
+        }
+        streamBufferRef.current += data.text;
+        // Wrap accumulated plain text as a single paragraph so Tiptap renders it.
+        const html = `<p>${streamBufferRef.current.replace(/\n+/g, '</p><p>')}</p>`;
+        setContent(html);
         break;
+      }
       case 'node_start':
         if (data?.node) updateNodeStatus(data.node, 'running');
         break;
@@ -63,6 +80,8 @@ export default function ChapterWorkspacePage() {
         break;
       case 'complete': {
         toast.success('生成完成！');
+        streamingRef.current = false;
+        streamBufferRef.current = '';
         const task = useAgentStore.getState().currentTask;
         if (task) {
           setCurrentTask({
@@ -73,14 +92,18 @@ export default function ChapterWorkspacePage() {
           });
         }
         setIsGenerating(false);
+        // Refetch the chapter so the editor shows the persisted final content
+        // and version bumps reflect the just-saved version.
+        queryClient.invalidateQueries({ queryKey: ['chapters', novelId, chapterId] });
         break;
       }
       case 'error':
         toast.error('生成错误：' + (data?.message ?? '未知错误'));
+        streamingRef.current = false;
         setIsGenerating(false);
         break;
     }
-  }, [updateNodeStatus, setInterrupt, setCurrentTask, setIsGenerating]);
+  }, [updateNodeStatus, setInterrupt, setCurrentTask, setIsGenerating, queryClient, novelId, chapterId]);
 
   useSSE({
     url: `/generation/tasks/${currentTask?.id}/stream`,
@@ -153,6 +176,16 @@ export default function ChapterWorkspacePage() {
         <span>字数: {content.replace(/<[^>]*>/g, '').length}</span>
         <Separator orientation="vertical" className="h-3" />
         <span>版本: v{chapter.current_version}</span>
+        <Separator orientation="vertical" className="h-3" />
+        <span>
+          Token: {currentTask?.result_data?.token_usage?.total_tokens?.toLocaleString() ?? '—'}
+        </span>
+        {currentTask?.model_used && (
+          <>
+            <Separator orientation="vertical" className="h-3" />
+            <span>模型: {currentTask.model_used}</span>
+          </>
+        )}
       </div>
     </div>
   );

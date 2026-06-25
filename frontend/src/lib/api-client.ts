@@ -5,7 +5,7 @@ import type { Chapter, CreateChapterDTO, UpdateChapterDTO, ChapterVersion } from
 import type { Character, CreateCharacterDTO, WorldSetting, CreateWorldSettingDTO } from '@/types/character';
 import type { GenerationTask, GenerateParams, ResumeData } from '@/types/generation';
 import type { ShortStoryDesign, AiDesignRequest, SaveDesignDTO, ShortStoryGenerateParams } from '@/types/short-story';
-import type { PaginatedResponse, UsageStats, Outline, OutlineNode, StyleSample, StyleProfile } from '@/types/api';
+import type { PaginatedResponse, UsageStats, Outline, OutlineNode, StyleSample, StyleProfile, KnowledgeSearchResponse } from '@/types/api';
 
 const apiClient = axios.create({
   baseURL: API_BASE_URL,
@@ -123,6 +123,10 @@ export const api = {
       novelId
         ? get<UsageStats>(`/novels/${novelId}/usage`)
         : get<UsageStats>('/usage/summary'),
+  },
+  knowledge: {
+    search: (novelId: string, query: string, topK = 5) =>
+      post<KnowledgeSearchResponse>(`/novels/${novelId}/knowledge/search`, { query, top_k: topK }),
   },
 };
 
