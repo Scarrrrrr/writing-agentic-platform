@@ -26,6 +26,7 @@ async def design_story_node(
     tone: str | None = None,
     target_word_count: int | None = None,
     custom_instructions: str | None = None,
+    model: str | None = None,
 ) -> dict:
     """Turn a one-line premise into a structured short-story blueprint.
 
@@ -60,6 +61,7 @@ async def design_story_node(
 
     raw = await llm_client.completion(
         messages,
+        model=model,
         temperature=0.7,
         max_tokens=2000,
         node_name="design_story",
@@ -112,7 +114,7 @@ def build_write_messages(design: dict, custom_instructions: str | None = None) -
     ]
 
 
-async def critique_story_node(design: dict, draft: str) -> dict:
+async def critique_story_node(design: dict, draft: str, model: str | None = None) -> dict:
     """Score the short story across theme / structure / prose / impact."""
     logger.info("node_critique_story")
 
@@ -136,6 +138,7 @@ async def critique_story_node(design: dict, draft: str) -> dict:
 
     raw = await llm_client.completion(
         messages,
+        model=model,
         temperature=0.3,
         max_tokens=2000,
         node_name="critique_story",
@@ -143,7 +146,7 @@ async def critique_story_node(design: dict, draft: str) -> dict:
     return _parse_critique(raw)
 
 
-async def revise_story_node(design: dict, draft: str, critique: dict) -> str:
+async def revise_story_node(design: dict, draft: str, critique: dict, model: str | None = None) -> str:
     """Revise the short story body according to critique feedback."""
     logger.info("node_revise_story")
 
@@ -168,6 +171,7 @@ async def revise_story_node(design: dict, draft: str, critique: dict) -> str:
 
     return await llm_client.completion(
         messages,
+        model=model,
         temperature=0.6,
         max_tokens=12000,
         node_name="revise_story",

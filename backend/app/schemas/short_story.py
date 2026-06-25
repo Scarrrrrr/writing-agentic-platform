@@ -15,6 +15,7 @@ class ShortStoryDesignRequest(BaseModel):
     tone: str | None = Field(None, max_length=200)
     target_word_count: int | None = Field(None, ge=500, le=50000)
     custom_instructions: str | None = None
+    model: str | None = None
 
 
 class ShortStoryDesignUpsert(BaseModel):

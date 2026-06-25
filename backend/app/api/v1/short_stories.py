@@ -58,6 +58,7 @@ async def ai_design_short_story(
         tone=data.tone,
         target_word_count=data.target_word_count,
         custom_instructions=data.custom_instructions,
+        model=data.model,
     )
     design = await ShortStoryService(db).apply_ai_design(novel_id, blueprint)
     await db.commit()
@@ -125,7 +126,7 @@ async def _run_short_story_generation(task_id: str, novel_id: str, data: ShortSt
             revision_count = 0
             while True:
                 await stream_manager.emit_node_start(task_id, "critique_story")
-                critique = await critique_story_node(blueprint, content)
+                critique = await critique_story_node(blueprint, content, model=data.model)
                 await stream_manager.emit_node_complete(
                     task_id, "critique_story", f"综合 {critique.get('overall_score', 0):.2f}"
                 )
@@ -134,7 +135,7 @@ async def _run_short_story_generation(task_id: str, novel_id: str, data: ShortSt
                     break
 
                 await stream_manager.emit_node_start(task_id, "revise_story")
-                content = await revise_story_node(blueprint, content, critique)
+                content = await revise_story_node(blueprint, content, critique, model=data.model)
                 revision_count += 1
                 await stream_manager.emit_node_complete(
                     task_id, "revise_story", f"第 {revision_count} 次修订完成"

@@ -40,6 +40,7 @@ export interface AiDesignRequest {
   tone?: string | null;
   target_word_count?: number | null;
   custom_instructions?: string | null;
+  model?: string | null;
 }
 
 export interface SaveDesignDTO {

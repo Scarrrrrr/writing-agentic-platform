@@ -15,6 +15,7 @@ import { useSSE } from '@/hooks/use-sse';
 import type { SSEEvent } from '@/types/api';
 import type { StoryBeat, SaveDesignDTO } from '@/types/short-story';
 import { GENRE_LABEL_MAP } from '@/types/novel';
+import { MODELS, DEFAULT_MODEL, DEFAULT_TEMPERATURE } from '@/lib/constants';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -22,6 +23,13 @@ import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { Separator } from '@/components/ui/separator';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { PageLoading } from '@/components/common/loading';
 import { AppBreadcrumb } from '@/components/layout/breadcrumb';
 
@@ -68,6 +76,10 @@ export default function ShortStoryWorkspacePage() {
 
   const [premise, setPremise] = useState('');
   const [form, setForm] = useState<BlueprintForm>(EMPTY_FORM);
+
+  // Generation params
+  const [model, setModel] = useState(DEFAULT_MODEL);
+  const [temperature, setTemperature] = useState(DEFAULT_TEMPERATURE);
 
   // Generation streaming state
   const [taskId, setTaskId] = useState<string | null>(null);
@@ -164,6 +176,7 @@ export default function ShortStoryWorkspacePage() {
         genre: novel?.genre,
         tone: form.tone || null,
         target_word_count: form.target_word_count ? Number(form.target_word_count) : null,
+        model,
       });
       toast.success('已生成故事蓝图');
     } catch (err) {
@@ -193,7 +206,7 @@ export default function ShortStoryWorkspacePage() {
     setActiveNode(null);
     setStreaming(true);
     try {
-      const task = await generate.mutateAsync({ auto_revise: true });
+      const task = await generate.mutateAsync({ auto_revise: true, model, temperature });
       setTaskId(task.id);
     } catch (err) {
       setStreaming(false);
@@ -311,6 +324,36 @@ export default function ShortStoryWorkspacePage() {
             </Button>
           </CardHeader>
           <CardContent className="space-y-4">
+            {/* 生成参数 */}
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label className="text-xs">模型</Label>
+                <Select value={model} onValueChange={(v) => setModel(v ?? DEFAULT_MODEL)} disabled={streaming}>
+                  <SelectTrigger className="h-8 text-sm">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {MODELS.map((m) => (
+                      <SelectItem key={m.id} value={m.id}>{m.label}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1.5">
+                <Label className="text-xs">温度：{temperature.toFixed(1)}</Label>
+                <input
+                  type="range"
+                  min="0"
+                  max="1"
+                  step="0.1"
+                  value={temperature}
+                  onChange={(e) => setTemperature(parseFloat(e.target.value))}
+                  disabled={streaming}
+                  className="w-full"
+                />
+              </div>
+            </div>
+
             {/* 节点进度 */}
             {(streaming || doneNodes.length > 0) && (
               <div className="flex flex-wrap gap-2">

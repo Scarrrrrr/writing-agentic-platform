@@ -8,6 +8,8 @@ export const MODELS = [
   { id: 'gpt-4o-mini', label: 'GPT-4o Mini' },
   { id: 'claude-3-5-sonnet-20241022', label: 'Claude 3.5 Sonnet' },
   { id: 'claude-3-haiku-20240307', label: 'Claude 3 Haiku' },
+  { id: 'deepseek/deepseek-chat', label: 'DeepSeek Chat' },
+  { id: 'deepseek/deepseek-reasoner', label: 'DeepSeek Reasoner' },
 ] as const;
 
 export const DEFAULT_MODEL = 'gpt-4o';
