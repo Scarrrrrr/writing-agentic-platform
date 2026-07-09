@@ -113,3 +113,9 @@ export interface StyleProfile {
   created_at: string;
   updated_at: string;
 }
+
+export interface StyleAnalysisResponse {
+  task_id?: string;
+  status: string;
+  message: string;
+}

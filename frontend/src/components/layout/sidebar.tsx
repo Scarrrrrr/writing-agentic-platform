@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { BookOpen, FileText, Users, Globe, Palette, BarChart3, Settings, Home, Feather } from 'lucide-react';
+import { BookOpen, FileText, Users, Globe, Palette, BarChart3, Settings, Home, Feather, FlaskConical } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useUIStore } from '@/stores/ui-store';
 import { useNovel } from '@/hooks/use-novel';
@@ -23,6 +23,7 @@ function getNovelNav(novelId: string, workType?: string) {
       { href: `/projects/${novelId}`, label: '项目概览', icon: BookOpen },
       { href: `/projects/${novelId}/short-story`, label: '短篇工作台', icon: Feather },
       { href: `/projects/${novelId}/style`, label: '文风管理', icon: Palette },
+      { href: `/projects/${novelId}/style/analysis`, label: '文风分析', icon: FlaskConical },
       { href: `/projects/${novelId}/settings`, label: '项目设置', icon: Settings },
     ];
   }
@@ -34,6 +35,7 @@ function getNovelNav(novelId: string, workType?: string) {
     { href: `/projects/${novelId}/knowledge/characters`, label: '角色管理', icon: Users },
     { href: `/projects/${novelId}/knowledge/world`, label: '世界观', icon: Globe },
     { href: `/projects/${novelId}/style`, label: '文风管理', icon: Palette },
+    { href: `/projects/${novelId}/style/analysis`, label: '文风分析', icon: FlaskConical },
     { href: `/projects/${novelId}/settings`, label: '项目设置', icon: Settings },
   ];
 }

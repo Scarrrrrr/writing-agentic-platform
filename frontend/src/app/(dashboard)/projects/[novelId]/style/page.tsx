@@ -2,8 +2,9 @@
 
 import { useState } from 'react';
 import { useParams } from 'next/navigation';
+import Link from 'next/link';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Plus, Trash2, Upload, FlaskConical } from 'lucide-react';
+import { Plus, Trash2, Upload, FlaskConical, ChartNoAxesCombined } from 'lucide-react';
 import { api } from '@/lib/api-client';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -33,7 +34,7 @@ import { EmptyState } from '@/components/common/empty-state';
 import { toast } from 'sonner';
 import { AppBreadcrumb } from '@/components/layout/breadcrumb';
 import { useNovel } from '@/hooks/use-novel';
-import type { StyleSample, StyleProfile } from '@/types/api';
+import type { StyleSample } from '@/types/api';
 
 export default function StylePage() {
   const params = useParams();
@@ -90,6 +91,12 @@ export default function StylePage() {
             <FlaskConical className="h-4 w-4 mr-2" />
             {analyzeMutation.isPending ? '分析中...' : '分析文风'}
           </Button>
+          <Link href={`/projects/${novelId}/style/analysis`}>
+            <Button variant="outline">
+              <ChartNoAxesCombined className="h-4 w-4 mr-2" />
+              分析结果
+            </Button>
+          </Link>
           <Button onClick={() => setDialogOpen(true)}>
             <Plus className="h-4 w-4 mr-2" />上传样本
           </Button>

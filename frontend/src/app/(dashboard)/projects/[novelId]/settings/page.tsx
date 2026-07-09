@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { useParams } from 'next/navigation';
 import { useNovel, useUpdateNovel } from '@/hooks/use-novel';
 import { GENRES, NOVEL_STATUS_MAP } from '@/types/novel';
@@ -28,29 +28,39 @@ export default function ProjectSettingsPage() {
   const { data: novel, isLoading } = useNovel(novelId);
   const updateNovel = useUpdateNovel(novelId);
 
-  const [form, setForm] = useState({
-    title: '',
-    description: '',
-    genre: '',
-    status: '' as string,
-    global_instructions: '',
-  });
+  if (isLoading) return <PageLoading />;
+  if (!novel) return null;
 
-  useEffect(() => {
-    if (novel) {
-      setForm({
-        title: novel.title,
-        description: novel.description || '',
-        genre: novel.genre || '',
-        status: novel.status,
-        global_instructions: novel.global_instructions || '',
-      });
-    }
-  }, [novel]);
+  return (
+    <ProjectSettingsForm
+      key={`${novel.id}-${novel.updated_at}`}
+      novel={novel}
+      novelId={novelId}
+      isPending={updateNovel.isPending}
+      onSave={(data) => updateNovel.mutateAsync(data)}
+    />
+  );
+}
+
+interface ProjectSettingsFormProps {
+  novel: Novel;
+  novelId: string;
+  isPending: boolean;
+  onSave: (data: Partial<Novel>) => Promise<Novel>;
+}
+
+function ProjectSettingsForm({ novel, novelId, isPending, onSave }: ProjectSettingsFormProps) {
+  const [form, setForm] = useState({
+    title: novel.title,
+    description: novel.description || '',
+    genre: novel.genre || '',
+    status: novel.status as string,
+    global_instructions: novel.global_instructions || '',
+  });
 
   const handleSave = async () => {
     try {
-      await updateNovel.mutateAsync({
+      await onSave({
         title: form.title,
         description: form.description || undefined,
         genre: form.genre || undefined,
@@ -62,8 +72,6 @@ export default function ProjectSettingsPage() {
       toast.error('保存失败：' + (err as Error).message);
     }
   };
-
-  if (isLoading) return <PageLoading />;
 
   return (
     <div className="p-6 max-w-2xl mx-auto space-y-6">
@@ -129,8 +137,8 @@ export default function ProjectSettingsPage() {
       <Separator />
 
       <div className="flex justify-end">
-        <Button onClick={handleSave} disabled={updateNovel.isPending}>
-          {updateNovel.isPending ? '保存中...' : '保存设置'}
+        <Button onClick={handleSave} disabled={isPending}>
+          {isPending ? '保存中...' : '保存设置'}
         </Button>
       </div>
     </div>

@@ -25,7 +25,8 @@ export function useSSE(options: UseSSEOptions) {
 
   useEffect(() => {
     if (!options.enabled && options.enabled !== undefined) {
-      disconnect();
+      clientRef.current?.disconnect();
+      queueMicrotask(() => setConnected(false));
       return;
     }
 
@@ -44,11 +45,11 @@ export function useSSE(options: UseSSEOptions) {
       maxReconnects: options.maxReconnects,
     });
 
-    setConnected(true);
+    queueMicrotask(() => setConnected(true));
 
     return () => {
       client.disconnect();
-      setConnected(false);
+      queueMicrotask(() => setConnected(false));
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [options.url, options.enabled]);

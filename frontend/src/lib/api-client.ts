@@ -5,7 +5,7 @@ import type { Chapter, CreateChapterDTO, UpdateChapterDTO, ChapterVersion } from
 import type { Character, CreateCharacterDTO, WorldSetting, CreateWorldSettingDTO } from '@/types/character';
 import type { GenerationTask, GenerateParams, ResumeData } from '@/types/generation';
 import type { ShortStoryDesign, AiDesignRequest, SaveDesignDTO, ShortStoryGenerateParams } from '@/types/short-story';
-import type { PaginatedResponse, UsageStats, Outline, OutlineNode, StyleSample, StyleProfile, KnowledgeSearchResponse } from '@/types/api';
+import type { PaginatedResponse, UsageStats, Outline, OutlineNode, StyleSample, StyleProfile, StyleAnalysisResponse, KnowledgeSearchResponse } from '@/types/api';
 
 const apiClient = axios.create({
   baseURL: API_BASE_URL,
@@ -115,7 +115,7 @@ export const api = {
       post<StyleSample>(`/novels/${novelId}/style-samples`, data),
     deleteSample: (novelId: string, sampleId: string) =>
       del(`/novels/${novelId}/style-samples/${sampleId}`),
-    analyze: (novelId: string) => post<StyleProfile>(`/novels/${novelId}/style-analysis`),
+    analyze: (novelId: string) => post<StyleAnalysisResponse>(`/novels/${novelId}/style-analysis`),
     profile: (novelId: string) => get<StyleProfile>(`/novels/${novelId}/style-profile`),
   },
   usage: {
