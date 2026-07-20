@@ -99,7 +99,7 @@ npm run dev
 
 ```env
 OPENAI_API_KEY=sk-your-real-openai-api-key
-LITELLM_DEFAULT_MODEL=gpt-4
+LITELLM_DEFAULT_MODEL=deepseek/deepseek-v4-flash
 MOCK_LLM=false
 ```
 

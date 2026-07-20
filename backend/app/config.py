@@ -16,7 +16,7 @@ class Settings(BaseSettings):
     REDIS_URL: str = "redis://localhost:6379/0"
 
     # LLM
-    LITELLM_DEFAULT_MODEL: str = "gpt-4"
+    LITELLM_DEFAULT_MODEL: str = "deepseek/deepseek-v4-flash"
     OPENAI_API_KEY: str = ""
     ANTHROPIC_API_KEY: str = ""
     DEEPSEEK_API_KEY: str = ""
