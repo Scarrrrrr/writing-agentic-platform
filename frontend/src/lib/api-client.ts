@@ -52,6 +52,10 @@ export const api = {
     create: (data: CreateNovelDTO) => post<Novel>('/novels', data),
     update: (id: string, data: UpdateNovelDTO) => patch<Novel>(`/novels/${id}`, data),
     delete: (id: string) => del(`/novels/${id}`),
+    trash: (params?: Pick<NovelFilters, 'search'>) =>
+      get<PaginatedResponse<Novel>>('/novels/trash', params as Record<string, unknown>),
+    restore: (id: string) => post<Novel>(`/novels/${id}/restore`),
+    permanentlyDelete: (id: string) => del(`/novels/${id}/permanent`),
   },
   chapters: {
     list: (novelId: string) => get<PaginatedResponse<Chapter>>(`/novels/${novelId}/chapters`),

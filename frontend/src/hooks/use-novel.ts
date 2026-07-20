@@ -11,6 +11,13 @@ export function useNovels(filters?: NovelFilters) {
   });
 }
 
+export function useTrashedNovels(filters?: Pick<NovelFilters, 'search'>) {
+  return useQuery({
+    queryKey: ['novels', 'trash', filters],
+    queryFn: () => api.novels.trash(filters),
+  });
+}
+
 export function useNovel(id: string) {
   return useQuery({
     queryKey: ['novels', id],
@@ -44,6 +51,26 @@ export function useDeleteNovel(id: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: () => api.novels.delete(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['novels'] });
+    },
+  });
+}
+
+export function useRestoreNovel() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.novels.restore(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['novels'] });
+    },
+  });
+}
+
+export function usePermanentlyDeleteNovel() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.novels.permanentlyDelete(id),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['novels'] });
     },

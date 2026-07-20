@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { BookOpen, FileText, Users, Globe, Palette, BarChart3, Settings, Home, Feather, FlaskConical, Eye, ChevronDown, ChevronRight } from 'lucide-react';
+import { BookOpen, FileText, Users, Globe, Palette, BarChart3, Settings, Home, Feather, FlaskConical, Eye, ChevronDown, ChevronRight, Trash2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useUIStore } from '@/stores/ui-store';
 import { useNovel } from '@/hooks/use-novel';
@@ -15,6 +15,7 @@ interface SidebarProps {
 
 const mainNav = [
   { href: '/projects', label: '我的作品', icon: Home },
+  { href: '/trash', label: '回收站', icon: Trash2 },
   { href: '/usage', label: '用量统计', icon: BarChart3 },
 ];
 

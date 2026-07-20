@@ -1,7 +1,8 @@
 import uuid
+from datetime import datetime, timedelta, timezone
 
 import structlog
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import NotFoundException
@@ -9,6 +10,8 @@ from app.models.novel import Novel, NovelGenre, NovelStatus
 from app.schemas.novel import NovelCreate, NovelUpdate
 
 logger = structlog.get_logger()
+
+TRASH_RETENTION_DAYS = 30
 
 
 class NovelService:
@@ -32,12 +35,36 @@ class NovelService:
         logger.info("novel_created", novel_id=str(novel.id), title=novel.title)
         return novel
 
-    async def get_by_id(self, novel_id: str) -> Novel:
-        result = await self.db.execute(select(Novel).where(Novel.id == uuid.UUID(novel_id)))
+    async def get_by_id(
+        self,
+        novel_id: str,
+        user_id: str | None = None,
+        include_deleted: bool = False,
+    ) -> Novel:
+        query = select(Novel).where(Novel.id == uuid.UUID(novel_id))
+        if user_id:
+            query = query.where(Novel.user_id == uuid.UUID(user_id))
+        if not include_deleted:
+            query = query.where(Novel.deleted_at.is_(None))
+
+        result = await self.db.execute(query)
         novel = result.scalar_one_or_none()
         if not novel:
             raise NotFoundException("Novel", novel_id)
         return novel
+
+    async def cleanup_expired_trash(self, user_id: str | None = None) -> int:
+        cutoff = datetime.now(timezone.utc) - timedelta(days=TRASH_RETENTION_DAYS)
+        query = delete(Novel).where(Novel.deleted_at.is_not(None), Novel.deleted_at < cutoff)
+        if user_id:
+            query = query.where(Novel.user_id == uuid.UUID(user_id))
+
+        result = await self.db.execute(query)
+        await self.db.flush()
+        deleted_count = result.rowcount or 0
+        if deleted_count:
+            logger.info("novel_trash_cleaned", count=deleted_count)
+        return deleted_count
 
     async def list_novels(
         self,
@@ -48,8 +75,13 @@ class NovelService:
         status: NovelStatus | None = None,
         search: str | None = None,
     ) -> tuple[list[Novel], int]:
-        query = select(Novel).where(Novel.user_id == uuid.UUID(user_id))
-        count_query = select(func.count()).select_from(Novel).where(Novel.user_id == uuid.UUID(user_id))
+        await self.cleanup_expired_trash(user_id)
+
+        query = select(Novel).where(Novel.user_id == uuid.UUID(user_id), Novel.deleted_at.is_(None))
+        count_query = select(func.count()).select_from(Novel).where(
+            Novel.user_id == uuid.UUID(user_id),
+            Novel.deleted_at.is_(None),
+        )
 
         if genre:
             query = query.where(Novel.genre == genre)
@@ -67,8 +99,39 @@ class NovelService:
         novels = list(result.scalars().all())
         return novels, total
 
-    async def update(self, novel_id: str, data: NovelUpdate) -> Novel:
-        novel = await self.get_by_id(novel_id)
+    async def list_trash(
+        self,
+        user_id: str,
+        page: int = 1,
+        page_size: int = 20,
+        search: str | None = None,
+    ) -> tuple[list[Novel], int]:
+        await self.cleanup_expired_trash(user_id)
+
+        cutoff = datetime.now(timezone.utc) - timedelta(days=TRASH_RETENTION_DAYS)
+        query = select(Novel).where(
+            Novel.user_id == uuid.UUID(user_id),
+            Novel.deleted_at.is_not(None),
+            Novel.deleted_at >= cutoff,
+        )
+        count_query = select(func.count()).select_from(Novel).where(
+            Novel.user_id == uuid.UUID(user_id),
+            Novel.deleted_at.is_not(None),
+            Novel.deleted_at >= cutoff,
+        )
+
+        if search:
+            query = query.where(Novel.title.ilike(f"%{search}%"))
+            count_query = count_query.where(Novel.title.ilike(f"%{search}%"))
+
+        total = (await self.db.execute(count_query)).scalar() or 0
+        query = query.order_by(Novel.deleted_at.desc()).offset((page - 1) * page_size).limit(page_size)
+        result = await self.db.execute(query)
+        novels = list(result.scalars().all())
+        return novels, total
+
+    async def update(self, novel_id: str, data: NovelUpdate, user_id: str | None = None) -> Novel:
+        novel = await self.get_by_id(novel_id, user_id=user_id)
         update_data = data.model_dump(exclude_unset=True)
         for key, value in update_data.items():
             setattr(novel, key, value)
@@ -76,11 +139,28 @@ class NovelService:
         await self.db.refresh(novel)
         return novel
 
-    async def delete(self, novel_id: str) -> None:
-        novel = await self.get_by_id(novel_id)
+    async def delete(self, novel_id: str, user_id: str | None = None) -> None:
+        novel = await self.get_by_id(novel_id, user_id=user_id)
+        novel.deleted_at = datetime.now(timezone.utc)
+        await self.db.flush()
+        logger.info("novel_moved_to_trash", novel_id=novel_id)
+
+    async def restore(self, novel_id: str, user_id: str) -> Novel:
+        novel = await self.get_by_id(novel_id, user_id=user_id, include_deleted=True)
+        if not novel.deleted_at:
+            return novel
+
+        novel.deleted_at = None
+        await self.db.flush()
+        await self.db.refresh(novel)
+        logger.info("novel_restored", novel_id=novel_id)
+        return novel
+
+    async def permanently_delete(self, novel_id: str, user_id: str) -> None:
+        novel = await self.get_by_id(novel_id, user_id=user_id, include_deleted=True)
         await self.db.delete(novel)
         await self.db.flush()
-        logger.info("novel_deleted", novel_id=novel_id)
+        logger.info("novel_permanently_deleted", novel_id=novel_id)
 
     async def update_stats(self, novel_id: str) -> None:
         from app.models.chapter import Chapter

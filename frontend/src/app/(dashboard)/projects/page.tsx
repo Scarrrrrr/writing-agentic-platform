@@ -54,7 +54,9 @@ export default function ProjectsPage() {
         </div>
         <Select value={genre} onValueChange={(v) => setGenre(v ?? '')}>
           <SelectTrigger className="w-32">
-            <SelectValue placeholder="题材" />
+            <SelectValue placeholder="题材">
+              {genre ? GENRE_LABEL_MAP[genre] ?? genre : undefined}
+            </SelectValue>
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="">全部</SelectItem>
@@ -65,7 +67,9 @@ export default function ProjectsPage() {
         </Select>
         <Select value={status} onValueChange={(v) => setStatus(v ?? '')}>
           <SelectTrigger className="w-32">
-            <SelectValue placeholder="状态" />
+            <SelectValue placeholder="状态">
+              {status ? NOVEL_STATUS_MAP[status as keyof typeof NOVEL_STATUS_MAP] ?? status : undefined}
+            </SelectValue>
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="">全部</SelectItem>

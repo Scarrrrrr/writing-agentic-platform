@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { ArrowLeft } from 'lucide-react';
 import Link from 'next/link';
 import { useCreateNovel } from '@/hooks/use-novel';
-import { GENRES, WORK_TYPES } from '@/types/novel';
+import { GENRES, GENRE_LABEL_MAP, WORK_TYPES } from '@/types/novel';
 import type { CreateNovelDTO, WorkType } from '@/types/novel';
 import { cn } from '@/lib/utils';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -116,7 +116,9 @@ export default function NewProjectPage() {
               <Label>题材</Label>
               <Select value={form.genre} onValueChange={(v) => setForm({ ...form, genre: v ?? '' })}>
                 <SelectTrigger>
-                  <SelectValue placeholder="选择题材（可选）" />
+                  <SelectValue placeholder="选择题材（可选）">
+                    {form.genre ? GENRE_LABEL_MAP[form.genre] ?? form.genre : undefined}
+                  </SelectValue>
                 </SelectTrigger>
                 <SelectContent>
                   {GENRES.map((g) => (

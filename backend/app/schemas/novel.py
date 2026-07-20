@@ -41,6 +41,7 @@ class NovelResponse(BaseModel):
     status: NovelStatus
     created_at: datetime
     updated_at: datetime
+    deleted_at: datetime | None = None
 
     model_config = {"from_attributes": True}
 
@@ -55,5 +56,21 @@ class NovelListResponse(BaseModel):
     total_word_count: int
     created_at: datetime
     updated_at: datetime
+    deleted_at: datetime | None = None
+
+    model_config = {"from_attributes": True}
+
+
+class NovelTrashResponse(BaseModel):
+    id: UUID
+    title: str
+    work_type: WorkType
+    genre: NovelGenre
+    status: NovelStatus
+    chapter_count: int
+    total_word_count: int
+    created_at: datetime
+    updated_at: datetime
+    deleted_at: datetime
 
     model_config = {"from_attributes": True}
