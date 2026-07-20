@@ -80,11 +80,6 @@ class ImportedWorldSetting(BaseModel):
     content: str = ""
 
 
-class NovelAnalyzeRequest(BaseModel):
-    content: str = Field(..., min_length=50, max_length=1_000_000)
-    model: str | None = None
-
-
 class NovelAnalysis(BaseModel):
     title: str = ""
     genre: NovelGenre = NovelGenre.other
@@ -98,7 +93,11 @@ class NovelAnalysis(BaseModel):
 
 
 class NovelImportRequest(BaseModel):
-    """The (possibly user-edited) analysis plus the original manuscript."""
+    """The (possibly user-edited) analysis plus the original manuscript.
+
+    Either ``source_content`` (inline manuscript) or ``task_id`` (a completed
+    background analysis task whose stored manuscript is used) must be provided.
+    """
 
     title: str = Field(..., min_length=1, max_length=200)
     genre: NovelGenre = NovelGenre.other
@@ -106,7 +105,29 @@ class NovelImportRequest(BaseModel):
     global_instructions: str | None = None
     characters: list[ImportedCharacter] = []
     world_settings: list[ImportedWorldSetting] = []
-    source_content: str = Field(..., min_length=1, max_length=1_000_000)
+    source_content: str | None = Field(None, max_length=1_000_000)
+    task_id: UUID | None = None
+
+
+class ImportTaskCreate(BaseModel):
+    content: str = Field(..., min_length=50, max_length=1_000_000)
+    model: str | None = None
+
+
+class ImportTaskResponse(BaseModel):
+    id: UUID
+    status: str
+    model: str | None = None
+    source_char_count: int
+    title: str | None = None
+    result: NovelAnalysis | None = None
+    error_message: str | None = None
+    novel_id: UUID | None = None
+    created_at: datetime
+    updated_at: datetime
+    completed_at: datetime | None = None
+
+    model_config = {"from_attributes": True}
 
 
 class NovelTrashResponse(BaseModel):

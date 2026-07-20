@@ -16,7 +16,6 @@ from datetime import datetime, timezone
 import structlog
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.agent.import_nodes import analyze_manuscript_node
 from app.models.chapter import Chapter, ChapterStatus, ChapterVersion, GenerationSource
 from app.models.character import Character
 from app.models.novel import Novel, NovelStatus, WorkType
@@ -42,10 +41,6 @@ _HEADING_RE = re.compile(
 class NovelImportService:
     def __init__(self, db: AsyncSession):
         self.db = db
-
-    async def analyze(self, content: str, model: str | None = None) -> dict:
-        """Extract structured context from the manuscript (no persistence)."""
-        return await analyze_manuscript_node(content, model=model)
 
     async def create_from_import(self, user_id: str, data: NovelImportRequest) -> Novel:
         source = data.source_content

@@ -96,9 +96,26 @@ export interface NovelAnalysis {
   global_instructions: string;
 }
 
-export interface AnalyzeManuscriptDTO {
+export interface CreateImportTaskDTO {
   content: string;
   model?: string | null;
+}
+
+/** Background manuscript-analysis task. */
+export type ImportTaskStatus = 'pending' | 'running' | 'completed' | 'failed';
+
+export interface ImportTask {
+  id: string;
+  status: ImportTaskStatus;
+  model?: string | null;
+  source_char_count: number;
+  title?: string | null;
+  result?: NovelAnalysis | null;
+  error_message?: string | null;
+  novel_id?: string | null;
+  created_at: string;
+  updated_at: string;
+  completed_at?: string | null;
 }
 
 export interface ImportNovelDTO {
@@ -108,8 +125,17 @@ export interface ImportNovelDTO {
   global_instructions?: string | null;
   characters: ImportedCharacter[];
   world_settings: ImportedWorldSetting[];
-  source_content: string;
+  /** Provide either the inline manuscript or a completed task id. */
+  source_content?: string | null;
+  task_id?: string | null;
 }
+
+export const IMPORT_TASK_STATUS_MAP: Record<ImportTaskStatus, string> = {
+  pending: '排队中',
+  running: '分析中',
+  completed: '已完成',
+  failed: '失败',
+};
 
 /** Genre enum values matching backend NovelGenre */
 export const GENRES = [

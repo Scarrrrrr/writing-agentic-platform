@@ -2,7 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api-client';
-import type { CreateNovelDTO, UpdateNovelDTO, NovelFilters, AnalyzeManuscriptDTO, ImportNovelDTO } from '@/types/novel';
+import type { CreateNovelDTO, UpdateNovelDTO, NovelFilters, ImportNovelDTO, CreateImportTaskDTO, ImportTask } from '@/types/novel';
 
 export function useNovels(filters?: NovelFilters) {
   return useQuery({
@@ -36,18 +36,56 @@ export function useCreateNovel() {
   });
 }
 
-export function useAnalyzeManuscript() {
-  return useMutation({
-    mutationFn: (data: AnalyzeManuscriptDTO) => api.novels.analyzeImport(data),
-  });
-}
-
 export function useImportNovel() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (data: ImportNovelDTO) => api.novels.import(data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['novels'] });
+      queryClient.invalidateQueries({ queryKey: ['import-tasks'] });
+    },
+  });
+}
+
+// --- Background manuscript-analysis tasks ---
+
+const isTaskActive = (t: ImportTask) => t.status === 'running' || t.status === 'pending';
+
+export function useImportTasks() {
+  return useQuery({
+    queryKey: ['import-tasks'],
+    queryFn: () => api.novels.importTasks.list(),
+    // Poll while any task is still analyzing.
+    refetchInterval: (query) =>
+      (query.state.data ?? []).some(isTaskActive) ? 3000 : false,
+  });
+}
+
+export function useImportTask(id: string) {
+  return useQuery({
+    queryKey: ['import-tasks', id],
+    queryFn: () => api.novels.importTasks.get(id),
+    enabled: !!id,
+    refetchInterval: (query) => (query.state.data && isTaskActive(query.state.data) ? 3000 : false),
+  });
+}
+
+export function useCreateImportTask() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (data: CreateImportTaskDTO) => api.novels.importTasks.create(data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['import-tasks'] });
+    },
+  });
+}
+
+export function useDeleteImportTask() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.novels.importTasks.delete(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['import-tasks'] });
     },
   });
 }

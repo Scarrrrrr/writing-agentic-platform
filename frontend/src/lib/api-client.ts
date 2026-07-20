@@ -1,6 +1,6 @@
 import axios from 'axios';
 import { API_BASE_URL } from './constants';
-import type { Novel, CreateNovelDTO, UpdateNovelDTO, NovelFilters, NovelAnalysis, AnalyzeManuscriptDTO, ImportNovelDTO } from '@/types/novel';
+import type { Novel, CreateNovelDTO, UpdateNovelDTO, NovelFilters, ImportNovelDTO, ImportTask, CreateImportTaskDTO } from '@/types/novel';
 import type { Chapter, CreateChapterDTO, UpdateChapterDTO, ChapterVersion } from '@/types/chapter';
 import type { Character, CreateCharacterDTO, WorldSetting, CreateWorldSettingDTO } from '@/types/character';
 import type { GenerationTask, GenerateParams, ResumeData } from '@/types/generation';
@@ -56,9 +56,13 @@ export const api = {
       get<PaginatedResponse<Novel>>('/novels/trash', params as Record<string, unknown>),
     restore: (id: string) => post<Novel>(`/novels/${id}/restore`),
     permanentlyDelete: (id: string) => del(`/novels/${id}/permanent`),
-    analyzeImport: (data: AnalyzeManuscriptDTO) =>
-      post<NovelAnalysis>('/novels/import/analyze', data, 180000),
     import: (data: ImportNovelDTO) => post<Novel>('/novels/import', data, 120000),
+    importTasks: {
+      create: (data: CreateImportTaskDTO) => post<ImportTask>('/novels/import/tasks', data),
+      list: () => get<ImportTask[]>('/novels/import/tasks'),
+      get: (id: string) => get<ImportTask>(`/novels/import/tasks/${id}`),
+      delete: (id: string) => del(`/novels/import/tasks/${id}`),
+    },
   },
   chapters: {
     list: (novelId: string) => get<PaginatedResponse<Chapter>>(`/novels/${novelId}/chapters`),

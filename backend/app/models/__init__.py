@@ -9,6 +9,7 @@ from app.models.world_setting import WorldSetting, WorldSettingCategory
 from app.models.knowledge import KnowledgeEmbedding, EmbeddingSourceType
 from app.models.style import StyleSample, StyleProfile, StyleSampleType, AnalysisStatus
 from app.models.generation import GenerationTask, TaskStatus, TokenUsageLog
+from app.models.import_task import ManuscriptImportTask
 
 __all__ = [
     "Base",
@@ -22,4 +23,5 @@ __all__ = [
     "KnowledgeEmbedding", "EmbeddingSourceType",
     "StyleSample", "StyleProfile", "StyleSampleType", "AnalysisStatus",
     "GenerationTask", "TaskStatus", "TokenUsageLog",
+    "ManuscriptImportTask",
 ]
