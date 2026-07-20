@@ -117,7 +117,7 @@ MOCK_LLM=false
 
 ```env
 DEEPSEEK_API_KEY=sk-your-real-deepseek-api-key
-LITELLM_DEFAULT_MODEL=deepseek-chat
+LITELLM_DEFAULT_MODEL=deepseek/deepseek-v4-flash
 MOCK_LLM=false
 ```
 
