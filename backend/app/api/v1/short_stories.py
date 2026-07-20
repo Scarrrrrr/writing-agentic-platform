@@ -12,7 +12,7 @@ from app.agent.short_story_nodes import (
     revise_story_node,
     route_after_story_critique,
 )
-from app.core.litellm_client import llm_client
+from app.core.litellm_client import UsageCollector, llm_client
 from app.core.streaming import stream_manager
 from app.database import get_db
 from app.schemas.generation import TaskResponse
@@ -25,6 +25,7 @@ from app.schemas.short_story import (
 from app.services.generation_service import GenerationService
 from app.services.novel_service import NovelService
 from app.services.short_story_service import ShortStoryService
+from app.services.usage_service import record_usage_batch
 
 router = APIRouter()
 
@@ -52,16 +53,18 @@ async def ai_design_short_story(
 ):
     """Generate a story blueprint from a one-line premise and persist it."""
     await NovelService(db).get_by_id(novel_id)
-    blueprint = await design_story_node(
-        premise=data.premise,
-        genre=data.genre.value,
-        tone=data.tone,
-        target_word_count=data.target_word_count,
-        custom_instructions=data.custom_instructions,
-        model=data.model,
-    )
+    with UsageCollector() as usage:
+        blueprint = await design_story_node(
+            premise=data.premise,
+            genre=data.genre.value,
+            tone=data.tone,
+            target_word_count=data.target_word_count,
+            custom_instructions=data.custom_instructions,
+            model=data.model,
+        )
     design = await ShortStoryService(db).apply_ai_design(novel_id, blueprint)
     await db.commit()
+    await record_usage_batch(usage.records, novel_id=novel_id)
     return ShortStoryDesignResponse.model_validate(design)
 
 
@@ -88,6 +91,8 @@ async def _run_short_story_generation(task_id: str, novel_id: str, data: ShortSt
     """
     from app.database import async_session_factory
 
+    usage = UsageCollector()
+    usage.__enter__()
     try:
         # Load the blueprint.
         async with async_session_factory() as db:
@@ -154,4 +159,6 @@ async def _run_short_story_generation(task_id: str, novel_id: str, data: ShortSt
     except Exception as e:
         await stream_manager.emit_error(task_id, "GENERATION_ERROR", str(e), retryable=True)
     finally:
+        usage.__exit__(None, None, None)
+        await record_usage_batch(usage.records, novel_id=novel_id, task_id=task_id)
         await stream_manager.close_stream(task_id)

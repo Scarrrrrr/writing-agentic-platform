@@ -1,10 +1,11 @@
 import uuid
-from datetime import date, datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 import structlog
-from sqlalchemy import case, cast, func, select, Date
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.litellm_client import LLMCallUsage
 from app.models.generation import TokenUsageLog
 
 logger = structlog.get_logger()
@@ -104,7 +105,8 @@ class UsageService:
         return log
 
     def _get_period_cutoff(self, period: str) -> datetime | None:
-        now = datetime.utcnow()
+        # Timezone-aware to match `created_at` (DateTime(timezone=True)).
+        now = datetime.now(timezone.utc)
         if period == "day":
             return now - timedelta(days=1)
         elif period == "week":
@@ -112,3 +114,42 @@ class UsageService:
         elif period == "month":
             return now - timedelta(days=30)
         return None  # "all"
+
+
+async def record_usage_batch(
+    records: list[LLMCallUsage],
+    *,
+    novel_id: str | None,
+    task_id: str | None = None,
+    chapter_id: str | None = None,
+) -> None:
+    """Persist a batch of collected LLM usage records to `token_usage_logs`.
+
+    Opens its own DB session so it can be called from detached background tasks
+    after the request session has closed. No-op when there is nothing to record
+    or when the usage cannot be attributed to a novel (novel_id is required by
+    the schema). Never raises — usage logging must not break generation.
+    """
+    if not records or not novel_id:
+        return
+
+    from app.database import async_session_factory
+
+    try:
+        async with async_session_factory() as db:
+            service = UsageService(db)
+            for r in records:
+                await service.log_usage(
+                    novel_id=novel_id,
+                    model=r.model,
+                    prompt_tokens=r.prompt_tokens,
+                    completion_tokens=r.completion_tokens,
+                    cost_usd=r.cost_usd,
+                    task_id=task_id,
+                    chapter_id=chapter_id,
+                    node_name=r.node_name,
+                    latency_ms=r.latency_ms,
+                )
+            await db.commit()
+    except Exception as e:  # noqa: BLE001 - usage logging is best-effort
+        logger.warning("usage_persist_failed", error=str(e), count=len(records))

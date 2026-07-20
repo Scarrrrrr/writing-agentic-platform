@@ -12,7 +12,7 @@ from app.agent.nodes import (
     revise_node,
     update_memory_node,
 )
-from app.core.litellm_client import llm_client
+from app.core.litellm_client import UsageCollector, llm_client
 from app.core.streaming import stream_manager
 from app.database import get_db
 from app.schemas.generation import (
@@ -21,6 +21,7 @@ from app.schemas.generation import (
 )
 from app.services.generation_service import GenerationService
 from app.services.novel_service import NovelService
+from app.services.usage_service import record_usage_batch
 
 router = APIRouter()
 
@@ -87,13 +88,15 @@ async def rewrite_text(
 ):
     """Rewrite selected text with SSE streaming."""
     async def generate():
-        prompt = [
-            {"role": "system", "content": "你是一位专业小说作家，请根据指令重写指定段落。"},
-            {"role": "user", "content": f"请重写以下段落。\n\n指令：{data.instruction}\n\n原文：{data.selected_text}\n\n前文：{data.context_before or ''}\n\n后文：{data.context_after or ''}"},
-        ]
-        async for token in llm_client.acompletion_stream(prompt, temperature=data.temperature, node_name="write_draft"):
-            yield f"event: token\ndata: {{\"text\": \"{token}\"}}\n\n"
-        yield "event: complete\ndata: {}\n\n"
+        with UsageCollector() as usage:
+            prompt = [
+                {"role": "system", "content": "你是一位专业小说作家，请根据指令重写指定段落。"},
+                {"role": "user", "content": f"请重写以下段落。\n\n指令：{data.instruction}\n\n原文：{data.selected_text}\n\n前文：{data.context_before or ''}\n\n后文：{data.context_after or ''}"},
+            ]
+            async for token in llm_client.acompletion_stream(prompt, temperature=data.temperature, node_name="write_draft"):
+                yield f"event: token\ndata: {{\"text\": \"{token}\"}}\n\n"
+            yield "event: complete\ndata: {}\n\n"
+        await record_usage_batch(usage.records, novel_id=novel_id, chapter_id=chapter_id)
 
     return StreamingResponse(generate(), media_type="text/event-stream")
 
@@ -107,13 +110,15 @@ async def continue_writing(
 ):
     """Continue writing with SSE streaming."""
     async def generate():
-        prompt = [
-            {"role": "system", "content": "你是一位专业小说作家，请续写以下内容。"},
-            {"role": "user", "content": f"请续写以下内容。\n\n已有内容：{data.preceding_text}\n\n续写要求：{data.instruction}"},
-        ]
-        async for token in llm_client.acompletion_stream(prompt, temperature=data.temperature, max_tokens=data.max_tokens, node_name="write_draft"):
-            yield f"event: token\ndata: {{\"text\": \"{token}\"}}\n\n"
-        yield "event: complete\ndata: {}\n\n"
+        with UsageCollector() as usage:
+            prompt = [
+                {"role": "system", "content": "你是一位专业小说作家，请续写以下内容。"},
+                {"role": "user", "content": f"请续写以下内容。\n\n已有内容：{data.preceding_text}\n\n续写要求：{data.instruction}"},
+            ]
+            async for token in llm_client.acompletion_stream(prompt, temperature=data.temperature, max_tokens=data.max_tokens, node_name="write_draft"):
+                yield f"event: token\ndata: {{\"text\": \"{token}\"}}\n\n"
+            yield "event: complete\ndata: {}\n\n"
+        await record_usage_batch(usage.records, novel_id=novel_id, chapter_id=chapter_id)
 
     return StreamingResponse(generate(), media_type="text/event-stream")
 
@@ -169,6 +174,8 @@ async def _run_generation(task_id: str, novel_id: str, chapter_id: str, data: Ge
         "memory_context": {},
     }
 
+    usage = UsageCollector()
+    usage.__enter__()
     try:
         # Node 1: load_context
         await stream_manager.emit_node_start(task_id, "load_context")
@@ -245,6 +252,10 @@ async def _run_generation(task_id: str, novel_id: str, chapter_id: str, data: Ge
     except Exception as e:
         await stream_manager.emit_error(task_id, "GENERATION_ERROR", str(e), retryable=True)
     finally:
+        usage.__exit__(None, None, None)
+        await record_usage_batch(
+            usage.records, novel_id=novel_id, task_id=task_id, chapter_id=chapter_id
+        )
         await stream_manager.close_stream(task_id)
 
 

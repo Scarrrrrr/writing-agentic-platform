@@ -1,6 +1,8 @@
 """LiteLLM client wrapper with mock mode support."""
 
 import asyncio
+import contextvars
+import time
 from collections.abc import AsyncGenerator
 from dataclasses import dataclass
 
@@ -15,6 +17,114 @@ logger = structlog.get_logger()
 class MockToken:
     """Mock token for streaming in mock mode."""
     text: str
+
+
+@dataclass
+class LLMCallUsage:
+    """Token accounting for a single LLM call, collected via the active sink."""
+    node_name: str
+    model: str
+    prompt_tokens: int
+    completion_tokens: int
+    total_tokens: int
+    cost_usd: float
+    latency_ms: int
+
+
+# Active usage sink for the current async context. Orchestration layers open a
+# `UsageCollector()` around a pipeline; every `llm_client` call inside that
+# context appends its usage here, so call sites need no signature changes and
+# nodes never touch the DB. `None` means "nobody is collecting" (usage dropped).
+_usage_sink: contextvars.ContextVar[list[LLMCallUsage] | None] = contextvars.ContextVar(
+    "llm_usage_sink", default=None
+)
+
+
+class UsageCollector:
+    """Context manager that captures every LLM call's usage within its scope.
+
+    Usage::
+
+        with UsageCollector() as usage:
+            ...run pipeline that calls llm_client...
+        await record_usage_batch(usage.records, novel_id=..., task_id=...)
+    """
+
+    def __enter__(self) -> "UsageCollector":
+        self._records: list[LLMCallUsage] = []
+        self._token = _usage_sink.set(self._records)
+        return self
+
+    def __exit__(self, *exc) -> None:
+        _usage_sink.reset(self._token)
+
+    @property
+    def records(self) -> list[LLMCallUsage]:
+        return self._records
+
+
+def _rough_tokens(text: str) -> int:
+    """Cheap token estimate for mock mode (mixed CN/EN ≈ 3 chars/token)."""
+    return max(0, round(len(text or "") / 3))
+
+
+def _estimate_cost(model: str, prompt_tokens: int, completion_tokens: int) -> float:
+    """Best-effort USD cost from litellm's price map; 0.0 for unknown models."""
+    if not prompt_tokens and not completion_tokens:
+        return 0.0
+    try:
+        import litellm
+        prompt_cost, completion_cost = litellm.cost_per_token(
+            model=model,
+            prompt_tokens=prompt_tokens,
+            completion_tokens=completion_tokens,
+        )
+        return float((prompt_cost or 0.0) + (completion_cost or 0.0))
+    except Exception:  # noqa: BLE001 - pricing is best-effort, never fatal
+        return 0.0
+
+
+def _estimate_prompt_tokens(model: str, messages: list[dict]) -> int:
+    """Fallback prompt-token count when a provider omits streaming usage."""
+    try:
+        import litellm
+        return int(litellm.token_counter(model=model, messages=messages))
+    except Exception:  # noqa: BLE001
+        return _rough_tokens("".join(str(m.get("content", "")) for m in messages))
+
+
+def _emit_usage(
+    node_name: str,
+    model: str,
+    prompt_tokens: int,
+    completion_tokens: int,
+    total_tokens: int,
+    cost_usd: float,
+    start: float,
+) -> None:
+    """Append one call's usage to the active sink, if any."""
+    sink = _usage_sink.get()
+    if sink is None:
+        return
+    sink.append(
+        LLMCallUsage(
+            node_name=node_name,
+            model=model,
+            prompt_tokens=prompt_tokens,
+            completion_tokens=completion_tokens,
+            total_tokens=total_tokens or (prompt_tokens + completion_tokens),
+            cost_usd=cost_usd,
+            latency_ms=int((time.perf_counter() - start) * 1000),
+        )
+    )
+
+
+def _record_mock_usage(
+    node_name: str, model: str, messages: list[dict], content: str, start: float
+) -> None:
+    prompt = _rough_tokens("".join(str(m.get("content", "")) for m in messages))
+    completion = _rough_tokens(content)
+    _emit_usage(node_name, model, prompt, completion, prompt + completion, 0.0, start)
 
 
 MOCK_RESPONSES = {
@@ -170,20 +280,40 @@ class LiteLLMClient:
         node_name: str = "default",
     ) -> str:
         """Non-streaming completion call."""
+        used_model = model or self.default_model
+        start = time.perf_counter()
+
         if self.mock_mode:
-            logger.info("mock_llm_call", node=node_name, model=model or self.default_model)
+            logger.info("mock_llm_call", node=node_name, model=used_model)
             await asyncio.sleep(0.5)  # Simulate latency
-            return MOCK_RESPONSES.get(node_name, MOCK_RESPONSES["default"])
+            content = MOCK_RESPONSES.get(node_name, MOCK_RESPONSES["default"])
+            _record_mock_usage(node_name, used_model, messages, content, start)
+            return content
 
         # Real LLM call via litellm
         import litellm
         response = await litellm.acompletion(
-            model=model or self.default_model,
+            model=used_model,
             messages=messages,
             temperature=temperature,
             max_tokens=max_tokens,
         )
-        return response.choices[0].message.content or ""
+        content = response.choices[0].message.content or ""
+
+        usage = getattr(response, "usage", None)
+        prompt_tokens = int(getattr(usage, "prompt_tokens", 0) or 0)
+        completion_tokens = int(getattr(usage, "completion_tokens", 0) or 0)
+        total_tokens = int(getattr(usage, "total_tokens", 0) or 0)
+        _emit_usage(
+            node_name,
+            used_model,
+            prompt_tokens,
+            completion_tokens,
+            total_tokens,
+            _estimate_cost(used_model, prompt_tokens, completion_tokens),
+            start,
+        )
+        return content
 
     async def acompletion_stream(
         self,
@@ -194,28 +324,58 @@ class LiteLLMClient:
         node_name: str = "default",
     ) -> AsyncGenerator[str, None]:
         """Streaming completion call."""
+        used_model = model or self.default_model
+        start = time.perf_counter()
+
         if self.mock_mode:
-            logger.info("mock_llm_stream", node=node_name, model=model or self.default_model)
+            logger.info("mock_llm_stream", node=node_name, model=used_model)
             content = MOCK_RESPONSES.get(node_name, MOCK_RESPONSES["default"])
             # Simulate streaming character by character
             for char in content:
                 yield char
                 await asyncio.sleep(0.02)
+            _record_mock_usage(node_name, used_model, messages, content, start)
             return
 
-        # Real LLM streaming
+        # Real LLM streaming. `include_usage` asks the provider to append a
+        # trailing usage-only chunk (empty choices) after the content stream.
         import litellm
         response = await litellm.acompletion(
-            model=model or self.default_model,
+            model=used_model,
             messages=messages,
             temperature=temperature,
             max_tokens=max_tokens,
             stream=True,
+            stream_options={"include_usage": True},
         )
+        prompt_tokens = completion_tokens = total_tokens = 0
+        parts: list[str] = []
         async for chunk in response:
-            token = chunk.choices[0].delta.content or ""
-            if token:
-                yield token
+            chunk_usage = getattr(chunk, "usage", None)
+            if chunk_usage is not None:
+                prompt_tokens = int(getattr(chunk_usage, "prompt_tokens", 0) or 0)
+                completion_tokens = int(getattr(chunk_usage, "completion_tokens", 0) or 0)
+                total_tokens = int(getattr(chunk_usage, "total_tokens", 0) or 0)
+            if chunk.choices:
+                token = chunk.choices[0].delta.content or ""
+                if token:
+                    parts.append(token)
+                    yield token
+
+        # Providers that ignore `include_usage` leave us with no counts; fall
+        # back to estimating from the prompt and the streamed output.
+        if not prompt_tokens and not completion_tokens:
+            prompt_tokens = _estimate_prompt_tokens(used_model, messages)
+            completion_tokens = _rough_tokens("".join(parts))
+        _emit_usage(
+            node_name,
+            used_model,
+            prompt_tokens,
+            completion_tokens,
+            total_tokens,
+            _estimate_cost(used_model, prompt_tokens, completion_tokens),
+            start,
+        )
 
 
 # Global singleton
