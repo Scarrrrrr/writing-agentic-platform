@@ -1,8 +1,9 @@
 'use client';
 
+import { useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { BookOpen, FileText, Users, Globe, Palette, BarChart3, Settings, Home, Feather, FlaskConical } from 'lucide-react';
+import { BookOpen, FileText, Users, Globe, Palette, BarChart3, Settings, Home, Feather, FlaskConical, Eye, ChevronDown, ChevronRight } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useUIStore } from '@/stores/ui-store';
 import { useNovel } from '@/hooks/use-novel';
@@ -15,6 +16,11 @@ interface SidebarProps {
 const mainNav = [
   { href: '/projects', label: '我的作品', icon: Home },
   { href: '/usage', label: '用量统计', icon: BarChart3 },
+];
+
+const previewNav = [
+  { href: '/preview/short', label: '短篇小说', icon: Feather },
+  { href: '/preview/long', label: '长篇小说', icon: BookOpen },
 ];
 
 function getNovelNav(novelId: string, workType?: string) {
@@ -45,6 +51,7 @@ export function Sidebar({ novelId }: SidebarProps) {
   const { sidebarCollapsed } = useUIStore();
   const { data: novel } = useNovel(novelId ?? '');
   const novelNav = novelId ? getNovelNav(novelId, novel?.work_type) : [];
+  const [previewOpen, setPreviewOpen] = useState(pathname.startsWith('/preview'));
 
   if (sidebarCollapsed) return null;
 
@@ -73,6 +80,45 @@ export function Sidebar({ novelId }: SidebarProps) {
               {item.label}
             </Link>
           ))}
+
+          <button
+            type="button"
+            onClick={() => setPreviewOpen((v) => !v)}
+            className={cn(
+              'w-full flex items-center gap-3 px-3 py-2 rounded-md text-sm transition-colors',
+              pathname.startsWith('/preview')
+                ? 'bg-sidebar-accent text-sidebar-accent-foreground font-medium'
+                : 'hover:bg-sidebar-accent/50'
+            )}
+          >
+            <Eye className="h-4 w-4" />
+            <span className="flex-1 text-left">小说预览</span>
+            {previewOpen ? (
+              <ChevronDown className="h-4 w-4" />
+            ) : (
+              <ChevronRight className="h-4 w-4" />
+            )}
+          </button>
+          {previewOpen && (
+            <div className="ml-4 space-y-1 border-l border-sidebar-border pl-2">
+              {previewNav.map((item) => (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  className={cn(
+                    'flex items-center gap-3 px-3 py-2 rounded-md text-sm transition-colors',
+                    pathname === item.href
+                      ? 'bg-sidebar-accent text-sidebar-accent-foreground font-medium'
+                      : 'hover:bg-sidebar-accent/50'
+                  )}
+                >
+                  <item.icon className="h-4 w-4" />
+                  {item.label}
+                </Link>
+              ))}
+            </div>
+          )}
+
           {novelNav.length > 0 && (
             <>
               <div className="h-px bg-sidebar-border my-2" />
