@@ -7,7 +7,17 @@ from app.database import get_db
 from app.dependencies import get_current_user_id
 from app.models.novel import NovelGenre, NovelStatus
 from app.schemas.common import PaginatedResponse
-from app.schemas.novel import NovelCreate, NovelListResponse, NovelResponse, NovelTrashResponse, NovelUpdate
+from app.schemas.novel import (
+    NovelAnalysis,
+    NovelAnalyzeRequest,
+    NovelCreate,
+    NovelImportRequest,
+    NovelListResponse,
+    NovelResponse,
+    NovelTrashResponse,
+    NovelUpdate,
+)
+from app.services.novel_import_service import NovelImportService
 from app.services.novel_service import NovelService
 
 router = APIRouter()
@@ -21,6 +31,28 @@ async def create_novel(
 ):
     service = NovelService(db)
     novel = await service.create(user_id, data)
+    return NovelResponse.model_validate(novel)
+
+
+@router.post("/novels/import/analyze", response_model=NovelAnalysis)
+async def analyze_manuscript(
+    data: NovelAnalyzeRequest,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    """Analyze a pasted manuscript into structured project context (no persistence)."""
+    result = await NovelImportService(db).analyze(data.content, model=data.model)
+    return NovelAnalysis.model_validate(result)
+
+
+@router.post("/novels/import", response_model=NovelResponse, status_code=201)
+async def import_novel(
+    data: NovelImportRequest,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    """Create a project from the reviewed analysis and the original manuscript."""
+    novel = await NovelImportService(db).create_from_import(user_id, data)
     return NovelResponse.model_validate(novel)
 
 

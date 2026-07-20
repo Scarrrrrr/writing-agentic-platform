@@ -3,7 +3,9 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field
 
+from app.models.character import CharacterRole
 from app.models.novel import NovelGenre, NovelStatus, WorkType
+from app.models.world_setting import WorldSettingCategory
 
 
 class NovelCreate(BaseModel):
@@ -59,6 +61,52 @@ class NovelListResponse(BaseModel):
     deleted_at: datetime | None = None
 
     model_config = {"from_attributes": True}
+
+
+# --- Manuscript import (analyze existing full text into project context) ---
+
+class ImportedCharacter(BaseModel):
+    name: str = Field(..., min_length=1, max_length=100)
+    role: CharacterRole = CharacterRole.supporting
+    description: str = ""
+    appearance: str | None = None
+    personality: str | None = None
+    background: str | None = None
+
+
+class ImportedWorldSetting(BaseModel):
+    category: WorldSettingCategory = WorldSettingCategory.other
+    title: str = Field(..., min_length=1, max_length=200)
+    content: str = ""
+
+
+class NovelAnalyzeRequest(BaseModel):
+    content: str = Field(..., min_length=50, max_length=1_000_000)
+    model: str | None = None
+
+
+class NovelAnalysis(BaseModel):
+    title: str = ""
+    genre: NovelGenre = NovelGenre.other
+    description: str = ""
+    synopsis: str = ""
+    tone: str = ""
+    themes: list[str] = []
+    characters: list[ImportedCharacter] = []
+    world_settings: list[ImportedWorldSetting] = []
+    global_instructions: str = ""
+
+
+class NovelImportRequest(BaseModel):
+    """The (possibly user-edited) analysis plus the original manuscript."""
+
+    title: str = Field(..., min_length=1, max_length=200)
+    genre: NovelGenre = NovelGenre.other
+    description: str | None = Field(None, max_length=2000)
+    global_instructions: str | None = None
+    characters: list[ImportedCharacter] = []
+    world_settings: list[ImportedWorldSetting] = []
+    source_content: str = Field(..., min_length=1, max_length=1_000_000)
 
 
 class NovelTrashResponse(BaseModel):

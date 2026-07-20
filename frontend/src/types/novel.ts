@@ -42,6 +42,75 @@ export interface NovelFilters {
   search?: string;
 }
 
+/** Character role values matching backend CharacterRole */
+export type CharacterRole = 'protagonist' | 'antagonist' | 'supporting' | 'minor';
+
+export const CHARACTER_ROLES = [
+  { value: 'protagonist', label: '主角' },
+  { value: 'antagonist', label: '反派' },
+  { value: 'supporting', label: '配角' },
+  { value: 'minor', label: '龙套' },
+] as const;
+
+/** World-setting category values matching backend WorldSettingCategory */
+export type WorldSettingCategory =
+  | 'geography' | 'history' | 'politics' | 'magic_system'
+  | 'technology' | 'culture' | 'economy' | 'other';
+
+export const WORLD_SETTING_CATEGORIES = [
+  { value: 'geography', label: '地理' },
+  { value: 'history', label: '历史' },
+  { value: 'politics', label: '政治' },
+  { value: 'magic_system', label: '力量体系' },
+  { value: 'technology', label: '科技' },
+  { value: 'culture', label: '文化' },
+  { value: 'economy', label: '经济' },
+  { value: 'other', label: '其他' },
+] as const;
+
+export interface ImportedCharacter {
+  name: string;
+  role: CharacterRole;
+  description: string;
+  appearance?: string | null;
+  personality?: string | null;
+  background?: string | null;
+}
+
+export interface ImportedWorldSetting {
+  category: WorldSettingCategory;
+  title: string;
+  content: string;
+}
+
+/** AI analysis result for an imported manuscript. */
+export interface NovelAnalysis {
+  title: string;
+  genre: string;
+  description: string;
+  synopsis: string;
+  tone: string;
+  themes: string[];
+  characters: ImportedCharacter[];
+  world_settings: ImportedWorldSetting[];
+  global_instructions: string;
+}
+
+export interface AnalyzeManuscriptDTO {
+  content: string;
+  model?: string | null;
+}
+
+export interface ImportNovelDTO {
+  title: string;
+  genre?: string;
+  description?: string | null;
+  global_instructions?: string | null;
+  characters: ImportedCharacter[];
+  world_settings: ImportedWorldSetting[];
+  source_content: string;
+}
+
 /** Genre enum values matching backend NovelGenre */
 export const GENRES = [
   { value: 'fantasy', label: '玄幻' },

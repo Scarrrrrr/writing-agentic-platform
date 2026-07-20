@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { Plus, Search, BookOpen } from 'lucide-react';
+import { Plus, Search, BookOpen, FileUp } from 'lucide-react';
 import { useNovels } from '@/hooks/use-novel';
 import { NOVEL_STATUS_MAP, GENRES, GENRE_LABEL_MAP } from '@/types/novel';
 import { Card, CardContent } from '@/components/ui/card';
@@ -34,12 +34,20 @@ export default function ProjectsPage() {
     <div className="p-6 space-y-6">
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-bold">我的作品</h1>
-        <Link href="/projects/new">
-          <Button>
-            <Plus className="h-4 w-4 mr-2" />
-            新建项目
-          </Button>
-        </Link>
+        <div className="flex items-center gap-2">
+          <Link href="/projects/import">
+            <Button variant="outline">
+              <FileUp className="h-4 w-4 mr-2" />
+              导入全文
+            </Button>
+          </Link>
+          <Link href="/projects/new">
+            <Button>
+              <Plus className="h-4 w-4 mr-2" />
+              新建项目
+            </Button>
+          </Link>
+        </div>
       </div>
 
       <div className="flex gap-3">

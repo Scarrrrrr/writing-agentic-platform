@@ -1,6 +1,6 @@
 import axios from 'axios';
 import { API_BASE_URL } from './constants';
-import type { Novel, CreateNovelDTO, UpdateNovelDTO, NovelFilters } from '@/types/novel';
+import type { Novel, CreateNovelDTO, UpdateNovelDTO, NovelFilters, NovelAnalysis, AnalyzeManuscriptDTO, ImportNovelDTO } from '@/types/novel';
 import type { Chapter, CreateChapterDTO, UpdateChapterDTO, ChapterVersion } from '@/types/chapter';
 import type { Character, CreateCharacterDTO, WorldSetting, CreateWorldSettingDTO } from '@/types/character';
 import type { GenerationTask, GenerateParams, ResumeData } from '@/types/generation';
@@ -26,8 +26,8 @@ function get<T = any>(url: string, params?: Record<string, unknown>) {
   return apiClient.get<T>(url, { params }).then(r => r.data);
 }
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-function post<T = any>(url: string, data?: any) {
-  return apiClient.post<T>(url, data).then(r => r.data);
+function post<T = any>(url: string, data?: any, timeout?: number) {
+  return apiClient.post<T>(url, data, timeout ? { timeout } : undefined).then(r => r.data);
 }
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function patch<T = any>(url: string, data?: any) {
@@ -56,6 +56,9 @@ export const api = {
       get<PaginatedResponse<Novel>>('/novels/trash', params as Record<string, unknown>),
     restore: (id: string) => post<Novel>(`/novels/${id}/restore`),
     permanentlyDelete: (id: string) => del(`/novels/${id}/permanent`),
+    analyzeImport: (data: AnalyzeManuscriptDTO) =>
+      post<NovelAnalysis>('/novels/import/analyze', data, 180000),
+    import: (data: ImportNovelDTO) => post<Novel>('/novels/import', data, 120000),
   },
   chapters: {
     list: (novelId: string) => get<PaginatedResponse<Chapter>>(`/novels/${novelId}/chapters`),

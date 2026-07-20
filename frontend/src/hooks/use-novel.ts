@@ -2,7 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api-client';
-import type { CreateNovelDTO, UpdateNovelDTO, NovelFilters } from '@/types/novel';
+import type { CreateNovelDTO, UpdateNovelDTO, NovelFilters, AnalyzeManuscriptDTO, ImportNovelDTO } from '@/types/novel';
 
 export function useNovels(filters?: NovelFilters) {
   return useQuery({
@@ -30,6 +30,22 @@ export function useCreateNovel() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (data: CreateNovelDTO) => api.novels.create(data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['novels'] });
+    },
+  });
+}
+
+export function useAnalyzeManuscript() {
+  return useMutation({
+    mutationFn: (data: AnalyzeManuscriptDTO) => api.novels.analyzeImport(data),
+  });
+}
+
+export function useImportNovel() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (data: ImportNovelDTO) => api.novels.import(data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['novels'] });
     },
