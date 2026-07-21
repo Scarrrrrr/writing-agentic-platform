@@ -121,13 +121,12 @@ export const api = {
       post<GenerationTask>(`/novels/${novelId}/short-story/generate`, params),
   },
   styles: {
-    samples: (novelId: string) => getItems<StyleSample>(`/novels/${novelId}/style-samples`),
-    uploadSample: (novelId: string, data: { content: string; title?: string }) =>
-      post<StyleSample>(`/novels/${novelId}/style-samples`, data),
-    deleteSample: (novelId: string, sampleId: string) =>
-      del(`/novels/${novelId}/style-samples/${sampleId}`),
-    analyze: (novelId: string) => post<StyleAnalysisResponse>(`/novels/${novelId}/style-analysis`),
-    profile: (novelId: string) => get<StyleProfile>(`/novels/${novelId}/style-profile`),
+    samples: () => getItems<StyleSample>(`/style-samples`),
+    uploadSample: (data: { content: string; title?: string }) =>
+      post<StyleSample>(`/style-samples`, data),
+    deleteSample: (sampleId: string) => del(`/style-samples/${sampleId}`),
+    analyze: () => post<StyleAnalysisResponse>(`/style-analysis`),
+    profile: () => get<StyleProfile>(`/style-profile`),
   },
   usage: {
     stats: (novelId?: string) =>

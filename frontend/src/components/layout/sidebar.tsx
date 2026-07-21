@@ -15,6 +15,8 @@ interface SidebarProps {
 
 const mainNav = [
   { href: '/projects', label: '我的作品', icon: Home },
+  { href: '/style', label: '文风管理', icon: Palette },
+  { href: '/style/analysis', label: '文风分析', icon: FlaskConical },
   { href: '/tasks', label: '后台任务', icon: ListChecks },
   { href: '/trash', label: '回收站', icon: Trash2 },
   { href: '/usage', label: '用量统计', icon: BarChart3 },
@@ -30,8 +32,6 @@ function getNovelNav(novelId: string, workType?: string) {
     return [
       { href: `/projects/${novelId}`, label: '项目概览', icon: BookOpen },
       { href: `/projects/${novelId}/short-story`, label: '短篇工作台', icon: Feather },
-      { href: `/projects/${novelId}/style`, label: '文风管理', icon: Palette },
-      { href: `/projects/${novelId}/style/analysis`, label: '文风分析', icon: FlaskConical },
       { href: `/projects/${novelId}/settings`, label: '项目设置', icon: Settings },
     ];
   }
@@ -42,8 +42,6 @@ function getNovelNav(novelId: string, workType?: string) {
     { href: `/projects/${novelId}/knowledge`, label: '知识库', icon: Users },
     { href: `/projects/${novelId}/knowledge/characters`, label: '角色管理', icon: Users },
     { href: `/projects/${novelId}/knowledge/world`, label: '世界观', icon: Globe },
-    { href: `/projects/${novelId}/style`, label: '文风管理', icon: Palette },
-    { href: `/projects/${novelId}/style/analysis`, label: '文风分析', icon: FlaskConical },
     { href: `/projects/${novelId}/settings`, label: '项目设置', icon: Settings },
   ];
 }

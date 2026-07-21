@@ -15,10 +15,10 @@ class StyleService:
     def __init__(self, db: AsyncSession):
         self.db = db
 
-    async def create_sample(self, novel_id: str, data: StyleSampleCreate, file_name: str | None = None) -> StyleSample:
+    async def create_sample(self, user_id: str, data: StyleSampleCreate, file_name: str | None = None) -> StyleSample:
         word_count = len(data.content)
         sample = StyleSample(
-            novel_id=uuid.UUID(novel_id),
+            user_id=uuid.UUID(user_id),
             title=data.title,
             content=data.content,
             sample_type=data.sample_type,
@@ -28,7 +28,7 @@ class StyleService:
         self.db.add(sample)
 
         # Update or create style profile
-        profile = await self._get_or_create_profile(novel_id)
+        profile = await self._get_or_create_profile(user_id)
         profile.sample_count += 1
 
         await self.db.flush()
@@ -36,37 +36,36 @@ class StyleService:
         logger.info("style_sample_created", sample_id=str(sample.id))
         return sample
 
-    async def list_samples(self, novel_id: str) -> list[StyleSample]:
+    async def list_samples(self, user_id: str) -> list[StyleSample]:
         result = await self.db.execute(
             select(StyleSample)
-            .where(StyleSample.novel_id == uuid.UUID(novel_id))
+            .where(StyleSample.user_id == uuid.UUID(user_id))
             .order_by(StyleSample.created_at.desc())
         )
         return list(result.scalars().all())
 
-    async def delete_sample(self, sample_id: str) -> None:
+    async def delete_sample(self, user_id: str, sample_id: str) -> None:
         result = await self.db.execute(select(StyleSample).where(StyleSample.id == uuid.UUID(sample_id)))
         sample = result.scalar_one_or_none()
         if not sample:
             raise NotFoundException("StyleSample", sample_id)
 
-        novel_id = str(sample.novel_id)
         await self.db.delete(sample)
 
         # Update profile sample count
-        profile = await self._get_or_create_profile(novel_id)
+        profile = await self._get_or_create_profile(user_id)
         profile.sample_count = max(0, profile.sample_count - 1)
 
         await self.db.flush()
         logger.info("style_sample_deleted", sample_id=sample_id)
 
-    async def trigger_analysis(self, novel_id: str) -> StyleProfile:
+    async def trigger_analysis(self, user_id: str) -> StyleProfile:
         """Trigger style analysis (MVP: mock analysis)."""
-        samples = await self.list_samples(novel_id)
+        samples = await self.list_samples(user_id)
         if len(samples) < 3:
             raise ValidationException("At least 3 style samples are required for analysis")
 
-        profile = await self._get_or_create_profile(novel_id)
+        profile = await self._get_or_create_profile(user_id)
         profile.analysis_status = AnalysisStatus.processing
 
         # MVP: Mock analysis result
@@ -93,26 +92,26 @@ class StyleService:
 
         await self.db.flush()
         await self.db.refresh(profile)
-        logger.info("style_analysis_completed", novel_id=novel_id)
+        logger.info("style_analysis_completed", user_id=user_id)
         return profile
 
-    async def get_profile(self, novel_id: str) -> StyleProfile:
+    async def get_profile(self, user_id: str) -> StyleProfile:
         result = await self.db.execute(
-            select(StyleProfile).where(StyleProfile.novel_id == uuid.UUID(novel_id))
+            select(StyleProfile).where(StyleProfile.user_id == uuid.UUID(user_id))
         )
         profile = result.scalar_one_or_none()
         if not profile:
-            raise NotFoundException("StyleProfile", novel_id)
+            raise NotFoundException("StyleProfile", user_id)
         return profile
 
-    async def _get_or_create_profile(self, novel_id: str) -> StyleProfile:
+    async def _get_or_create_profile(self, user_id: str) -> StyleProfile:
         result = await self.db.execute(
-            select(StyleProfile).where(StyleProfile.novel_id == uuid.UUID(novel_id))
+            select(StyleProfile).where(StyleProfile.user_id == uuid.UUID(user_id))
         )
         profile = result.scalar_one_or_none()
         if not profile:
             profile = StyleProfile(
-                novel_id=uuid.UUID(novel_id),
+                user_id=uuid.UUID(user_id),
                 analysis_status=AnalysisStatus.pending,
             )
             self.db.add(profile)

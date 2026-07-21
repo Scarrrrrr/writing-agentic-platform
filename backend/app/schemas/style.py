@@ -14,7 +14,7 @@ class StyleSampleCreate(BaseModel):
 
 class StyleSampleResponse(BaseModel):
     id: UUID
-    novel_id: UUID
+    user_id: UUID
     title: str | None = None
     content: str
     sample_type: StyleSampleType
@@ -29,7 +29,7 @@ class StyleSampleResponse(BaseModel):
 
 class StyleProfileResponse(BaseModel):
     id: UUID
-    novel_id: UUID
+    user_id: UUID
     analysis_status: AnalysisStatus
     style_fingerprint: dict | None = None
     few_shot_examples: list | dict

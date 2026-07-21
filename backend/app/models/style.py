@@ -26,7 +26,7 @@ class AnalysisStatus(str, enum.Enum):
 class StyleSample(UUIDMixin, TimestampMixin, Base):
     __tablename__ = "style_samples"
 
-    novel_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("novels.id", ondelete="CASCADE"), nullable=False, index=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     title: Mapped[str | None] = mapped_column(String(200))
     content: Mapped[str] = mapped_column(Text, nullable=False)
     sample_type: Mapped[StyleSampleType] = mapped_column(String(50), default=StyleSampleType.mixed, nullable=False)
@@ -38,7 +38,7 @@ class StyleSample(UUIDMixin, TimestampMixin, Base):
 class StyleProfile(UUIDMixin, TimestampMixin, Base):
     __tablename__ = "style_profiles"
 
-    novel_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("novels.id", ondelete="CASCADE"), nullable=False, unique=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, unique=True)
     analysis_status: Mapped[AnalysisStatus] = mapped_column(String(50), default=AnalysisStatus.pending, nullable=False)
     style_fingerprint: Mapped[dict | None] = mapped_column(JSONB)
     few_shot_examples: Mapped[dict] = mapped_column(JSONB, default=list, nullable=False)

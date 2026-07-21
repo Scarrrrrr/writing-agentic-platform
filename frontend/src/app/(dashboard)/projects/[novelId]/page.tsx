@@ -26,14 +26,14 @@ export default function ProjectOverviewPage() {
   const quickLinks = isShort
     ? [
         { href: `/projects/${novelId}/short-story`, icon: Feather, label: '短篇工作台', desc: '设计故事蓝图并一键成文' },
-        { href: `/projects/${novelId}/style`, icon: Palette, label: '文风管理', desc: '上传样本和分析文风' },
+        { href: `/style`, icon: Palette, label: '文风管理', desc: '上传样本和分析文风' },
       ]
     : [
         { href: `/projects/${novelId}/outline`, icon: FileText, label: '大纲编辑', desc: '管理故事结构和章节规划' },
         { href: `/projects/${novelId}/chapters`, icon: BookOpen, label: '章节管理', desc: '查看和编辑所有章节' },
         { href: `/projects/${novelId}/knowledge/characters`, icon: Users, label: '角色管理', desc: '管理角色设定和关系' },
         { href: `/projects/${novelId}/knowledge/world`, icon: Globe, label: '世界观', desc: '设定世界观和背景' },
-        { href: `/projects/${novelId}/style`, icon: Palette, label: '文风管理', desc: '上传样本和分析文风' },
+        { href: `/style`, icon: Palette, label: '文风管理', desc: '上传样本和分析文风' },
       ];
 
   return (

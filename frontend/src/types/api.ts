@@ -75,7 +75,7 @@ export type AnalysisStatus = 'pending' | 'processing' | 'completed' | 'failed';
 
 export interface StyleSample {
   id: string;
-  novel_id: string;
+  user_id: string;
   title?: string;
   content: string;
   sample_type: StyleSampleType;
@@ -103,7 +103,7 @@ export interface KnowledgeSearchResponse {
 
 export interface StyleProfile {
   id: string;
-  novel_id: string;
+  user_id: string;
   analysis_status: AnalysisStatus;
   style_fingerprint?: Record<string, unknown>;
   few_shot_examples: unknown[];

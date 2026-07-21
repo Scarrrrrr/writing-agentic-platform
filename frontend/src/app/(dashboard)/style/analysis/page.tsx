@@ -1,6 +1,5 @@
 'use client';
 
-import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
 import { AlertCircle, ArrowLeft, BookText, CheckCircle2, FlaskConical, Quote } from 'lucide-react';
@@ -13,7 +12,6 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Progress, ProgressLabel } from '@/components/ui/progress';
 import { Separator } from '@/components/ui/separator';
-import { useNovel } from '@/hooks/use-novel';
 import type { StyleProfile } from '@/types/api';
 
 const fingerprintLabels: Record<string, string> = {
@@ -44,14 +42,9 @@ function formatValue(value: unknown): string {
 }
 
 export default function StyleAnalysisPage() {
-  const params = useParams();
-  const novelId = params.novelId as string;
-  const { data: novel } = useNovel(novelId);
-
   const { data: profile, isLoading, error } = useQuery({
-    queryKey: ['style-profile', novelId],
-    queryFn: () => api.styles.profile(novelId),
-    enabled: !!novelId,
+    queryKey: ['style-profile'],
+    queryFn: () => api.styles.profile(),
   });
 
   if (isLoading) return <PageLoading />;
@@ -63,9 +56,7 @@ export default function StyleAnalysisPage() {
   return (
     <div className="space-y-6 p-6">
       <AppBreadcrumb items={[
-        { label: '我的作品', href: '/projects' },
-        { label: novel?.title || '', href: `/projects/${novelId}` },
-        { label: '文风管理', href: `/projects/${novelId}/style` },
+        { label: '文风管理', href: '/style' },
         { label: '分析结果' },
       ]} />
 
@@ -74,7 +65,7 @@ export default function StyleAnalysisPage() {
           <h1 className="text-2xl font-bold">文风分析</h1>
           <p className="text-sm text-muted-foreground">风格指纹、样本覆盖和 few-shot 示例</p>
         </div>
-        <Link href={`/projects/${novelId}/style`}>
+        <Link href="/style">
           <Button variant="outline">
             <ArrowLeft className="h-4 w-4" />
             返回文风管理
@@ -87,7 +78,7 @@ export default function StyleAnalysisPage() {
           icon={<AlertCircle className="h-12 w-12 text-muted-foreground/60" />}
           title="暂无文风分析"
           description="上传至少 3 份文风样本并触发分析后，这里会展示风格指纹。"
-          action={{ label: '去上传样本', onClick: () => window.location.href = `/projects/${novelId}/style` }}
+          action={{ label: '去上传样本', onClick: () => window.location.href = '/style' }}
         />
       )}
 
