@@ -25,6 +25,7 @@ const fingerprintLabels: Record<string, string> = {
   rhetoric_preferences: '修辞偏好',
   top_keywords: '高频词',
   pacing: '节奏',
+  overall_summary: '整体印象',
 };
 
 const statusLabels: Record<StyleProfile['analysis_status'], string> = {
@@ -45,6 +46,9 @@ export default function StyleAnalysisPage() {
   const { data: profile, isLoading, error } = useQuery({
     queryKey: ['style-profile'],
     queryFn: () => api.styles.profile(),
+    // Analysis runs in the background; poll until it lands.
+    refetchInterval: (query) =>
+      query.state.data?.analysis_status === 'processing' ? 3000 : false,
   });
 
   if (isLoading) return <PageLoading />;

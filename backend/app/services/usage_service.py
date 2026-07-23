@@ -78,7 +78,7 @@ class UsageService:
 
     async def log_usage(
         self,
-        novel_id: str,
+        novel_id: str | None,
         model: str,
         prompt_tokens: int = 0,
         completion_tokens: int = 0,
@@ -89,7 +89,7 @@ class UsageService:
         latency_ms: int | None = None,
     ) -> TokenUsageLog:
         log = TokenUsageLog(
-            novel_id=uuid.UUID(novel_id),
+            novel_id=uuid.UUID(novel_id) if novel_id else None,
             task_id=uuid.UUID(task_id) if task_id else None,
             chapter_id=uuid.UUID(chapter_id) if chapter_id else None,
             node_name=node_name,
@@ -126,11 +126,13 @@ async def record_usage_batch(
     """Persist a batch of collected LLM usage records to `token_usage_logs`.
 
     Opens its own DB session so it can be called from detached background tasks
-    after the request session has closed. No-op when there is nothing to record
-    or when the usage cannot be attributed to a novel (novel_id is required by
-    the schema). Never raises — usage logging must not break generation.
+    after the request session has closed. No-op when there is nothing to record.
+    `novel_id` may be None for account-level flows (style analysis, manuscript
+    import); those rows still count towards the global usage summary, they just
+    do not belong to any one novel. Never raises — usage logging must not break
+    generation.
     """
-    if not records or not novel_id:
+    if not records:
         return
 
     from app.database import async_session_factory

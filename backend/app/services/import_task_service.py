@@ -19,7 +19,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agent.import_nodes import analyze_manuscript_node
 from app.core.exceptions import NotFoundException
+from app.core.litellm_client import UsageCollector
 from app.models.import_task import ManuscriptImportTask
+from app.services.usage_service import record_usage_batch
 
 logger = structlog.get_logger()
 
@@ -95,19 +97,26 @@ async def run_import_analysis(task_id: str) -> None:
             logger.warning("import_task_missing", task_id=task_id)
             return
 
-        try:
-            analysis = await analyze_manuscript_node(task.source_content, model=task.model)
-            task.result = analysis
-            task.title = analysis.get("title") or "导入的作品"
-            task.status = "completed"
-            task.completed_at = datetime.now(timezone.utc)
-            await db.commit()
-            logger.info("import_task_completed", task_id=task_id)
-        except Exception as e:  # noqa: BLE001 - record any failure on the task
-            # The failure is in the LLM node (no DB writes precede it), so the
-            # task row is still clean and attached — just mark it failed.
-            task.status = "failed"
-            task.error_message = str(e)[:2000]
-            task.completed_at = datetime.now(timezone.utc)
-            await db.commit()
-            logger.error("import_task_failed", task_id=task_id, error=str(e))
+        # Collect usage around the whole attempt so a failed analysis still
+        # accounts for the tokens it burned.
+        with UsageCollector() as usage:
+            try:
+                analysis = await analyze_manuscript_node(task.source_content, model=task.model)
+                task.result = analysis
+                task.title = analysis.get("title") or "导入的作品"
+                task.status = "completed"
+                task.completed_at = datetime.now(timezone.utc)
+                await db.commit()
+                logger.info("import_task_completed", task_id=task_id)
+            except Exception as e:  # noqa: BLE001 - record any failure on the task
+                # The failure is in the LLM node (no DB writes precede it), so
+                # the task row is still clean and attached — just mark it failed.
+                task.status = "failed"
+                task.error_message = str(e)[:2000]
+                task.completed_at = datetime.now(timezone.utc)
+                await db.commit()
+                logger.error("import_task_failed", task_id=task_id, error=str(e))
+
+        # Account-level flow: the project does not exist yet, so there is no
+        # novel to attribute the spend to.
+        await record_usage_batch(usage.records, novel_id=None)

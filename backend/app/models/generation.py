@@ -42,7 +42,9 @@ class TokenUsageLog(Base):
     __tablename__ = "token_usage_logs"
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    novel_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("novels.id", ondelete="CASCADE"), nullable=False, index=True)
+    # Null for account-level flows that are not tied to a novel (style
+    # analysis, manuscript import): the tokens are still the user's spend.
+    novel_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("novels.id", ondelete="CASCADE"), index=True)
     task_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("generation_tasks.id", ondelete="SET NULL"))
     chapter_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("chapters.id", ondelete="SET NULL"))
     node_name: Mapped[str | None] = mapped_column(String(100))

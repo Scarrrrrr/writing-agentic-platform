@@ -1,10 +1,12 @@
+import asyncio
+
 from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
 from app.dependencies import get_current_user_id
 from app.schemas.style import StyleAnalysisResponse, StyleProfileResponse, StyleSampleCreate, StyleSampleResponse
-from app.services.style_service import StyleService
+from app.services.style_service import StyleService, enum_value, run_style_analysis
 
 router = APIRouter()
 
@@ -45,11 +47,19 @@ async def trigger_style_analysis(
     user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
 ):
+    """Kick off background AI analysis of the user's style samples.
+
+    Returns immediately with a ``processing`` profile; the analysis continues
+    server-side. Poll ``GET /style-profile`` to see when it lands.
+    """
     service = StyleService(db)
     profile = await service.trigger_analysis(user_id)
+    # Commit before scheduling so the detached job sees the `processing` row.
+    await db.commit()
+    asyncio.create_task(run_style_analysis(user_id))
     return StyleAnalysisResponse(
-        status=profile.analysis_status.value,
-        message="文风分析任务已完成" if profile.analysis_status.value == "completed" else "文风分析进行中",
+        status=enum_value(profile.analysis_status),
+        message="文风分析已开始，完成后会自动更新",
     )
 
 

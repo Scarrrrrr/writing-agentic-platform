@@ -32,7 +32,17 @@ import { PageLoading } from '@/components/common/loading';
 import { EmptyState } from '@/components/common/empty-state';
 import { toast } from 'sonner';
 import { AppBreadcrumb } from '@/components/layout/breadcrumb';
-import type { StyleSample } from '@/types/api';
+import type { StyleProfile, StyleSample } from '@/types/api';
+
+// Mirrors MIN_SAMPLES_FOR_ANALYSIS in the backend style service.
+const MIN_SAMPLES = 3;
+
+const STATUS_LABELS: Record<StyleProfile['analysis_status'], string> = {
+  pending: '待分析',
+  processing: '分析中',
+  completed: '已完成',
+  failed: '失败',
+};
 
 export default function StylePage() {
   const queryClient = useQueryClient();
@@ -45,6 +55,9 @@ export default function StylePage() {
   const { data: profile } = useQuery({
     queryKey: ['style-profile'],
     queryFn: () => api.styles.profile(),
+    // Analysis runs in the background; poll until it lands.
+    refetchInterval: (query) =>
+      query.state.data?.analysis_status === 'processing' ? 3000 : false,
   });
 
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -64,8 +77,10 @@ export default function StylePage() {
 
   const analyzeMutation = useMutation({
     mutationFn: () => api.styles.analyze(),
-    onSuccess: () => { queryClient.invalidateQueries({ queryKey: ['style-profile'] }); toast.success('分析已启动'); },
+    onSuccess: () => { queryClient.invalidateQueries({ queryKey: ['style-profile'] }); toast.success('文风分析已开始，完成后会自动更新'); },
   });
+
+  const isAnalyzing = analyzeMutation.isPending || profile?.analysis_status === 'processing';
 
   if (isLoading) return <PageLoading />;
 
@@ -78,9 +93,14 @@ export default function StylePage() {
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-bold">文风管理</h1>
         <div className="flex gap-2">
-          <Button variant="outline" onClick={() => analyzeMutation.mutate()} disabled={!samples?.length || analyzeMutation.isPending}>
+          <Button
+            variant="outline"
+            onClick={() => analyzeMutation.mutate()}
+            disabled={(samples?.length ?? 0) < MIN_SAMPLES || isAnalyzing}
+            title={(samples?.length ?? 0) < MIN_SAMPLES ? `至少需要 ${MIN_SAMPLES} 份样本才能分析` : undefined}
+          >
             <FlaskConical className="h-4 w-4 mr-2" />
-            {analyzeMutation.isPending ? '分析中...' : '分析文风'}
+            {isAnalyzing ? '分析中...' : '分析文风'}
           </Button>
           <Link href="/style/analysis">
             <Button variant="outline">
@@ -99,11 +119,32 @@ export default function StylePage() {
           <CardHeader>
             <CardTitle className="text-base">
               风格分析状态
-              <Badge variant={profile.analysis_status === 'completed' ? 'default' : 'secondary'} className="ml-2">
-                {profile.analysis_status === 'completed' ? '已完成' : profile.analysis_status === 'processing' ? '分析中' : '待分析'}
+              <Badge
+                variant={
+                  profile.analysis_status === 'completed'
+                    ? 'default'
+                    : profile.analysis_status === 'failed'
+                      ? 'destructive'
+                      : 'secondary'
+                }
+                className="ml-2"
+              >
+                {STATUS_LABELS[profile.analysis_status]}
               </Badge>
             </CardTitle>
           </CardHeader>
+          {profile.analysis_status === 'processing' && (
+            <CardContent>
+              <p className="text-sm text-muted-foreground">
+                AI 正在分析你的写作样本，这通常需要几十秒，完成后本页会自动更新。
+              </p>
+            </CardContent>
+          )}
+          {profile.analysis_status === 'failed' && (
+            <CardContent>
+              <p className="text-sm text-destructive">{profile.error_message || '分析失败，请重试。'}</p>
+            </CardContent>
+          )}
           {profile.analysis_status === 'completed' && (
             <CardContent>
               <pre className="text-xs bg-muted p-3 rounded-md overflow-auto max-h-48">

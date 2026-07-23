@@ -236,6 +236,21 @@ MOCK_RESPONSES = {
         "千百只钟重新正着走起来，像什么都不曾发生。只有他知道，他用一段倒流的时间，"
         "换回了一整座关于女儿的、完整的记忆。\n"
     ),
+    "analyze_style": (
+        '{"avg_sentence_length": 18.5,'
+        ' "avg_paragraph_length": 120,'
+        ' "vocabulary_richness": 0.72,'
+        ' "dialogue_ratio": 0.35,'
+        ' "description_ratio": 0.25,'
+        ' "narrative_perspective": "third_person_limited",'
+        ' "tone": ["沉稳", "紧张", "偶尔幽默"],'
+        ' "rhetoric_preferences": {"metaphor_freq": "medium", "simile_freq": "low",'
+        ' "personification_freq": "high"},'
+        ' "top_keywords": ["星辰", "深渊", "寂静", "光"],'
+        ' "pacing": "张弛交替，长句铺陈后以短句收束",'
+        ' "overall_summary": "笔调沉稳克制，善用意象与拟人，对话精炼，'
+        '在铺陈与收束之间形成明显的呼吸感。"}'
+    ),
     "analyze_manuscript": (
         '{"title": "深渊回声",'
         ' "genre": "sci_fi",'
