@@ -47,7 +47,7 @@ export default function ShortStoryPreviewPage() {
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         {isLoading && Array.from({ length: 3 }).map((_, i) => <CardSkeleton key={i} />)}
         {items.map((novel) => (
-          <Link key={novel.id} href={`/projects/${novel.id}/short-story`}>
+          <Link key={novel.id} href={`/preview/short/${novel.id}`}>
             <Card className="hover:shadow-md transition-shadow cursor-pointer">
               <CardContent className="p-4 space-y-3">
                 <div className="flex items-start justify-between">

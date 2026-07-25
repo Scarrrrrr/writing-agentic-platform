@@ -2,7 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api-client';
-import type { AiDesignRequest, SaveDesignDTO, ShortStoryGenerateParams } from '@/types/short-story';
+import type { AiDesignRequest, SaveDesignDTO, ShortStoryGenerateParams, UpdateShortStoryContentDTO } from '@/types/short-story';
 
 export function useShortStory(novelId: string) {
   return useQuery({
@@ -29,6 +29,18 @@ export function useSaveDesign(novelId: string) {
     mutationFn: (data: SaveDesignDTO) => api.shortStory.saveDesign(novelId, data),
     onSuccess: (data) => {
       queryClient.setQueryData(['short-story', novelId], data);
+    },
+  });
+}
+
+export function useUpdateShortStoryContent(novelId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (data: UpdateShortStoryContentDTO) => api.shortStory.updateContent(novelId, data),
+    onSuccess: (data) => {
+      queryClient.setQueryData(['short-story', novelId], data);
+      queryClient.invalidateQueries({ queryKey: ['novels', novelId] });
+      queryClient.invalidateQueries({ queryKey: ['novels', 'list'] });
     },
   });
 }

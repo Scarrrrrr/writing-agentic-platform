@@ -32,6 +32,12 @@ class ShortStoryDesignUpsert(BaseModel):
     target_word_count: int | None = Field(None, ge=500, le=50000)
 
 
+class ShortStoryContentUpdate(BaseModel):
+    """User-editable Markdown body for a short story."""
+
+    content: str = ""
+
+
 class ShortStoryDesignResponse(BaseModel):
     id: UUID
     novel_id: UUID

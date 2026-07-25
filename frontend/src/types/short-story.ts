@@ -55,6 +55,10 @@ export interface SaveDesignDTO {
   target_word_count?: number | null;
 }
 
+export interface UpdateShortStoryContentDTO {
+  content: string;
+}
+
 export interface ShortStoryGenerateParams {
   temperature?: number;
   max_tokens?: number;

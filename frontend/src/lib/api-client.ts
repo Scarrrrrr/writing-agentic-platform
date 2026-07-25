@@ -4,7 +4,7 @@ import type { Novel, CreateNovelDTO, UpdateNovelDTO, NovelFilters, ImportNovelDT
 import type { Chapter, CreateChapterDTO, UpdateChapterDTO, ChapterVersion } from '@/types/chapter';
 import type { Character, CreateCharacterDTO, WorldSetting, CreateWorldSettingDTO } from '@/types/character';
 import type { GenerationTask, GenerateParams, ResumeData } from '@/types/generation';
-import type { ShortStoryDesign, AiDesignRequest, SaveDesignDTO, ShortStoryGenerateParams } from '@/types/short-story';
+import type { ShortStoryDesign, AiDesignRequest, SaveDesignDTO, ShortStoryGenerateParams, UpdateShortStoryContentDTO } from '@/types/short-story';
 import type { PaginatedResponse, UsageStats, Outline, OutlineNode, StyleSample, StyleProfile, StyleAnalysisResponse, KnowledgeSearchResponse } from '@/types/api';
 
 const apiClient = axios.create({
@@ -115,6 +115,8 @@ export const api = {
     get: (novelId: string) => get<ShortStoryDesign>(`/novels/${novelId}/short-story`),
     saveDesign: (novelId: string, data: SaveDesignDTO) =>
       put<ShortStoryDesign>(`/novels/${novelId}/short-story`, data),
+    updateContent: (novelId: string, data: UpdateShortStoryContentDTO) =>
+      patch<ShortStoryDesign>(`/novels/${novelId}/short-story/content`, data),
     aiDesign: (novelId: string, data: AiDesignRequest) =>
       post<ShortStoryDesign>(`/novels/${novelId}/short-story/design`, data),
     generate: (novelId: string, params: ShortStoryGenerateParams) =>

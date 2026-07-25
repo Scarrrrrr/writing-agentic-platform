@@ -17,6 +17,7 @@ from app.core.streaming import stream_manager
 from app.database import get_db
 from app.schemas.generation import TaskResponse
 from app.schemas.short_story import (
+    ShortStoryContentUpdate,
     ShortStoryDesignRequest,
     ShortStoryDesignResponse,
     ShortStoryDesignUpsert,
@@ -43,6 +44,18 @@ async def save_short_story_design(
     # Ensure the novel exists before writing a blueprint for it.
     await NovelService(db).get_by_id(novel_id)
     design = await ShortStoryService(db).upsert_design(novel_id, data)
+    await db.commit()
+    return ShortStoryDesignResponse.model_validate(design)
+
+
+@router.patch("/novels/{novel_id}/short-story/content", response_model=ShortStoryDesignResponse)
+async def update_short_story_content(
+    novel_id: str, data: ShortStoryContentUpdate, db: AsyncSession = Depends(get_db)
+):
+    await NovelService(db).get_by_id(novel_id)
+    service = ShortStoryService(db)
+    existing = await service.get_design(novel_id)
+    design = await service.save_content(novel_id, data.content, existing.critique)
     await db.commit()
     return ShortStoryDesignResponse.model_validate(design)
 
