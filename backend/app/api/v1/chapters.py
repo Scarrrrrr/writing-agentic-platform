@@ -65,8 +65,23 @@ async def reorder_chapters(novel_id: str, data: ChapterReorder, db: AsyncSession
 @router.get("/novels/{novel_id}/chapters/{chapter_id}/versions")
 async def get_versions(novel_id: str, chapter_id: str, db: AsyncSession = Depends(get_db)):
     service = ChapterService(db)
-    versions = await service.get_versions(chapter_id)
+    versions = await service.get_versions(novel_id, chapter_id)
     return {"items": [ChapterVersionResponse.model_validate(v) for v in versions]}
+
+
+@router.post(
+    "/novels/{novel_id}/chapters/{chapter_id}/versions/{version}/restore",
+    response_model=ChapterResponse,
+)
+async def restore_version(
+    novel_id: str,
+    chapter_id: str,
+    version: int,
+    db: AsyncSession = Depends(get_db),
+):
+    chapter = await ChapterService(db).restore_version(novel_id, chapter_id, version)
+    await db.commit()
+    return ChapterResponse.model_validate(chapter)
 
 
 @router.get("/novels/{novel_id}/chapters/{chapter_id}/diff", response_model=DiffResponse)
@@ -78,7 +93,7 @@ async def get_diff(
     db: AsyncSession = Depends(get_db),
 ):
     service = ChapterService(db)
-    result = await service.get_diff(chapter_id, from_version, to_version)
+    result = await service.get_diff(novel_id, chapter_id, from_version, to_version)
     return DiffResponse(**result)
 
 

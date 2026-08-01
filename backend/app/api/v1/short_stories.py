@@ -22,6 +22,7 @@ from app.schemas.short_story import (
     ShortStoryDesignResponse,
     ShortStoryDesignUpsert,
     ShortStoryGenerateRequest,
+    ShortStoryVersionResponse,
 )
 from app.services.generation_service import GenerationService
 from app.services.novel_service import NovelService
@@ -55,7 +56,38 @@ async def update_short_story_content(
     await NovelService(db).get_by_id(novel_id)
     service = ShortStoryService(db)
     existing = await service.get_design(novel_id)
-    design = await service.save_content(novel_id, data.content, existing.critique)
+    design = await service.save_content(
+        novel_id,
+        data.content,
+        existing.critique,
+        source="human_edit",
+    )
+    await db.commit()
+    return ShortStoryDesignResponse.model_validate(design)
+
+
+@router.get(
+    "/novels/{novel_id}/short-story/versions",
+    response_model=list[ShortStoryVersionResponse],
+)
+async def list_short_story_versions(
+    novel_id: str,
+    db: AsyncSession = Depends(get_db),
+):
+    versions = await ShortStoryService(db).list_versions(novel_id)
+    return [ShortStoryVersionResponse.model_validate(version) for version in versions]
+
+
+@router.post(
+    "/novels/{novel_id}/short-story/versions/{version}/restore",
+    response_model=ShortStoryDesignResponse,
+)
+async def restore_short_story_version(
+    novel_id: str,
+    version: int,
+    db: AsyncSession = Depends(get_db),
+):
+    design = await ShortStoryService(db).restore_version(novel_id, version)
     await db.commit()
     return ShortStoryDesignResponse.model_validate(design)
 
@@ -90,7 +122,9 @@ async def generate_short_story(
     task = await GenerationService(db).create_short_story_task(novel_id, data.model_dump())
     await db.commit()
 
-    stream_manager.create_stream(str(task.id))
+    # Short-story generation is tracked through the persisted task row. Do not
+    # create an in-memory token queue: users are expected to leave this page,
+    # and an unconsumed full-story stream would retain every token in memory.
     asyncio.create_task(_run_short_story_generation(str(task.id), novel_id, data))
 
     return TaskResponse.model_validate(task)
@@ -162,7 +196,13 @@ async def _run_short_story_generation(task_id: str, novel_id: str, data: ShortSt
         # Node 4: save.
         await stream_manager.emit_node_start(task_id, "save_version")
         async with async_session_factory() as db:
-            await ShortStoryService(db).save_content(novel_id, content, critique)
+            await ShortStoryService(db).save_content(
+                novel_id,
+                content,
+                critique,
+                source="ai_generation",
+                task_id=task_id,
+            )
             await GenerationService(db).complete_short_story_task(task_id, content, critique)
             await db.commit()
 
@@ -170,6 +210,9 @@ async def _run_short_story_generation(task_id: str, novel_id: str, data: ShortSt
         await stream_manager.emit_node_complete(task_id, "save_version")
 
     except Exception as e:
+        async with async_session_factory() as db:
+            await GenerationService(db).fail_task(task_id, e)
+            await db.commit()
         await stream_manager.emit_error(task_id, "GENERATION_ERROR", str(e), retryable=True)
     finally:
         usage.__exit__(None, None, None)

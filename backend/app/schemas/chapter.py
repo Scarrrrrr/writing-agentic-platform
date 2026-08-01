@@ -59,6 +59,7 @@ class ChapterReorder(BaseModel):
 
 class ChapterVersionResponse(BaseModel):
     id: UUID
+    novel_id: UUID
     chapter_id: UUID
     version: int
     content: str

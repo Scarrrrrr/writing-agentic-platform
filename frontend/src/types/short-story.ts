@@ -28,10 +28,23 @@ export interface ShortStoryDesign {
   target_word_count?: number | null;
   content?: string | null;
   word_count: number;
+  current_version: number;
   status: 'designing' | 'generating' | 'reviewing' | 'approved';
   critique?: StoryCritique | null;
   created_at: string;
   updated_at: string;
+}
+
+export interface ShortStoryVersion {
+  id: string;
+  short_story_id: string;
+  version: number;
+  content: string;
+  word_count: number;
+  source: 'ai_generation' | 'ai_regeneration' | 'human_edit' | 'restored' | 'migration' | string;
+  task_id?: string | null;
+  critique?: StoryCritique | null;
+  created_at: string;
 }
 
 export interface AiDesignRequest {

@@ -10,6 +10,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.exceptions import NotFoundException, ValidationException
 from app.models.chapter import Chapter, ChapterStatus, ChapterVersion
 from app.models.generation import GenerationTask, TaskStatus
+from app.models.novel import Novel
+from app.models.short_story import ShortStoryDesign, ShortStoryStatus
 from app.schemas.generation import GenerateRequest
 
 logger = structlog.get_logger()
@@ -62,9 +64,22 @@ class GenerationService:
 
     async def create_short_story_task(self, novel_id: str, request_params: dict) -> GenerationTask:
         """Create a generation task for a one-shot short story (no chapter)."""
+        novel_uuid = uuid.UUID(novel_id)
+        active_task = (
+            await self.db.execute(
+                select(GenerationTask).where(
+                    GenerationTask.novel_id == novel_uuid,
+                    GenerationTask.task_type == "short_story",
+                    GenerationTask.status.in_((TaskStatus.pending, TaskStatus.running)),
+                ).limit(1)
+            )
+        ).scalar_one_or_none()
+        if active_task:
+            raise ValidationException("该短篇已有正在运行的一键成文任务")
+
         nodes = ["write_story", "critique_story", "save_version"]
         task = GenerationTask(
-            novel_id=uuid.UUID(novel_id),
+            novel_id=novel_uuid,
             chapter_id=None,
             thread_id=str(uuid.uuid4()),
             task_type="short_story",
@@ -76,6 +91,13 @@ class GenerationService:
             model_used=request_params.get("model") or "mock-gpt-4",
         )
         self.db.add(task)
+        design = (
+            await self.db.execute(
+                select(ShortStoryDesign).where(ShortStoryDesign.novel_id == novel_uuid)
+            )
+        ).scalar_one_or_none()
+        if design:
+            design.status = ShortStoryStatus.generating
         await self.db.flush()
         await self.db.refresh(task)
         logger.info("short_story_task_created", task_id=str(task.id))
@@ -93,13 +115,58 @@ class GenerationService:
         logger.info("short_story_task_completed", task_id=str(task.id))
         return task
 
-    async def get_task(self, task_id: str) -> GenerationTask:
-        result = await self.db.execute(
-            select(GenerationTask).where(GenerationTask.id == uuid.UUID(task_id))
+    async def list_tasks(
+        self,
+        user_id: str,
+        task_type: str | None = None,
+        novel_id: str | None = None,
+    ) -> list[tuple[GenerationTask, str]]:
+        """List generation tasks owned by a user, newest first."""
+        query = (
+            select(GenerationTask, Novel.title)
+            .join(Novel, Novel.id == GenerationTask.novel_id)
+            .where(Novel.user_id == uuid.UUID(user_id), Novel.deleted_at.is_(None))
         )
+        if task_type:
+            query = query.where(GenerationTask.task_type == task_type)
+        if novel_id:
+            query = query.where(GenerationTask.novel_id == uuid.UUID(novel_id))
+        result = await self.db.execute(query.order_by(GenerationTask.created_at.desc()))
+        return [(task, title) for task, title in result.all()]
+
+    async def get_task(self, task_id: str, user_id: str | None = None) -> GenerationTask:
+        query = select(GenerationTask).where(GenerationTask.id == uuid.UUID(task_id))
+        if user_id:
+            query = query.join(Novel, Novel.id == GenerationTask.novel_id).where(
+                Novel.user_id == uuid.UUID(user_id)
+            )
+        result = await self.db.execute(query)
         task = result.scalar_one_or_none()
         if not task:
             raise NotFoundException("GenerationTask", task_id)
+        return task
+
+    async def fail_task(self, task_id: str, error: Exception) -> GenerationTask:
+        """Persist a detached generation failure so polling clients can see it."""
+        task = await self.get_task(task_id)
+        task.status = TaskStatus.failed
+        task.current_node = None
+        task.error_message = str(error)[:2000]
+        task.retryable = True
+        task.completed_at = datetime.now(timezone.utc)
+        if task.task_type == "short_story":
+            design = (
+                await self.db.execute(
+                    select(ShortStoryDesign).where(ShortStoryDesign.novel_id == task.novel_id)
+                )
+            ).scalar_one_or_none()
+            if design:
+                design.status = (
+                    ShortStoryStatus.reviewing if design.content else ShortStoryStatus.designing
+                )
+        await self.db.flush()
+        await self.db.refresh(task)
+        logger.error("generation_task_failed", task_id=task_id, error=str(error))
         return task
 
     async def complete_task(self, task_id: str, content: str) -> GenerationTask:
@@ -108,17 +175,25 @@ class GenerationService:
 
         # Save chapter version
         chapter_result = await self.db.execute(
-            select(Chapter).where(Chapter.id == task.chapter_id)
+            select(Chapter).where(Chapter.id == task.chapter_id).with_for_update()
         )
         chapter = chapter_result.scalar_one_or_none()
         if chapter:
             new_version = chapter.current_version + 1
+            generation_source = (
+                "agent_initial"
+                if chapter.current_version == 0
+                else "agent_revise"
+                if task.task_type == "revise"
+                else "agent_regenerate"
+            )
             version_record = ChapterVersion(
+                novel_id=task.novel_id,
                 chapter_id=chapter.id,
                 version=new_version,
                 content=content,
                 word_count=len(content),
-                generation_source="agent_initial",
+                generation_source=generation_source,
                 task_id=task.id,
             )
             self.db.add(version_record)

@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import NotFoundException
 from app.models.novel import Novel
-from app.models.short_story import ShortStoryDesign, ShortStoryStatus
+from app.models.short_story import ShortStoryDesign, ShortStoryStatus, ShortStoryVersion
 from app.schemas.short_story import ShortStoryDesignUpsert
 
 logger = structlog.get_logger()
@@ -67,23 +67,57 @@ class ShortStoryService:
         return design
 
     async def save_content(
-        self, novel_id: str, content: str, critique: dict | None = None
+        self,
+        novel_id: str,
+        content: str,
+        critique: dict | None = None,
+        *,
+        source: str,
+        task_id: str | None = None,
     ) -> ShortStoryDesign:
-        """Write back the generated body and refresh the novel word count.
+        """Write the current body and append an immutable version snapshot.
 
         Short stories have no chapters, so we update ``Novel.total_word_count``
         directly here rather than through ``NovelService.update_stats`` (which
         aggregates over ``Chapter``).
         """
-        design = await self._get_or_create(novel_id)
+        novel_uuid = uuid.UUID(novel_id)
+        design = (
+            await self.db.execute(
+                select(ShortStoryDesign)
+                .where(ShortStoryDesign.novel_id == novel_uuid)
+                .with_for_update()
+            )
+        ).scalar_one_or_none()
+        if design is None:
+            design = await self._get_or_create(novel_id)
+
         word_count = len(content)
+        next_version = design.current_version + 1
+        version_source = (
+            "ai_regeneration"
+            if source == "ai_generation" and design.current_version > 0
+            else source
+        )
+        self.db.add(
+            ShortStoryVersion(
+                short_story_id=design.id,
+                version=next_version,
+                content=content,
+                word_count=word_count,
+                source=version_source,
+                task_id=uuid.UUID(task_id) if task_id else None,
+                critique=critique,
+            )
+        )
         design.content = content
         design.word_count = word_count
+        design.current_version = next_version
         design.critique = critique
         design.status = ShortStoryStatus.reviewing
 
         novel = (
-            await self.db.execute(select(Novel).where(Novel.id == uuid.UUID(novel_id)))
+            await self.db.execute(select(Novel).where(Novel.id == novel_uuid))
         ).scalar_one_or_none()
         if novel:
             novel.total_word_count = word_count
@@ -91,5 +125,39 @@ class ShortStoryService:
 
         await self.db.flush()
         await self.db.refresh(design)
-        logger.info("short_story_content_saved", novel_id=novel_id, word_count=word_count)
+        logger.info(
+            "short_story_content_saved",
+            novel_id=novel_id,
+            word_count=word_count,
+            version=next_version,
+            source=version_source,
+        )
         return design
+
+    async def list_versions(self, novel_id: str) -> list[ShortStoryVersion]:
+        design = await self.get_design(novel_id)
+        result = await self.db.execute(
+            select(ShortStoryVersion)
+            .where(ShortStoryVersion.short_story_id == design.id)
+            .order_by(ShortStoryVersion.version.desc())
+        )
+        return list(result.scalars().all())
+
+    async def restore_version(self, novel_id: str, version: int) -> ShortStoryDesign:
+        design = await self.get_design(novel_id)
+        snapshot = (
+            await self.db.execute(
+                select(ShortStoryVersion).where(
+                    ShortStoryVersion.short_story_id == design.id,
+                    ShortStoryVersion.version == version,
+                )
+            )
+        ).scalar_one_or_none()
+        if not snapshot:
+            raise NotFoundException("ShortStoryVersion", str(version))
+        return await self.save_content(
+            novel_id,
+            snapshot.content,
+            snapshot.critique,
+            source="restored",
+        )

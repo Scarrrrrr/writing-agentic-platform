@@ -17,6 +17,7 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { GenerationPanel } from '@/components/agent/generation-panel';
 import { PageLoading } from '@/components/common/loading';
 import { AppBreadcrumb } from '@/components/layout/breadcrumb';
+import { ChapterVersionHistory } from '@/components/chapter/chapter-version-history';
 import { toast } from 'sonner';
 import type { SSEEvent } from '@/types/api';
 
@@ -95,6 +96,7 @@ export default function ChapterWorkspacePage() {
         // Refetch the chapter so the editor shows the persisted final content
         // and version bumps reflect the just-saved version.
         queryClient.invalidateQueries({ queryKey: ['chapters', novelId, chapterId] });
+        queryClient.invalidateQueries({ queryKey: ['chapter-versions', novelId, chapterId] });
         break;
       }
       case 'error':
@@ -134,6 +136,11 @@ export default function ChapterWorkspacePage() {
           { label: chapter.title },
         ]} />
         <div className="flex-1" />
+        <ChapterVersionHistory
+          novelId={novelId}
+          chapterId={chapterId}
+          currentVersion={chapter.current_version}
+        />
         <Button
           variant="outline"
           size="sm"

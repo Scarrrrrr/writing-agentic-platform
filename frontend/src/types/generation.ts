@@ -13,8 +13,9 @@ export interface GenerationTask {
   id: string;
   thread_id?: string;
   novel_id: string;
+  novel_title?: string | null;
   chapter_id?: string;
-  mode?: GenerationMode;
+  mode?: GenerationMode | 'short_story';
   status: TaskStatus;
   current_node?: string;
   nodes_completed: string[];
@@ -29,6 +30,7 @@ export interface GenerationTask {
   model_used?: string;
   created_at: string;
   updated_at: string;
+  completed_at?: string | null;
 }
 
 export interface WorkflowNode {

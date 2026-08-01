@@ -45,15 +45,20 @@ class Chapter(UUIDMixin, TimestampMixin, Base):
 
 class GenerationSource(str, enum.Enum):
     agent_initial = "agent_initial"
+    agent_regenerate = "agent_regenerate"
     agent_revise = "agent_revise"
     agent_rewrite = "agent_rewrite"
     agent_continue = "agent_continue"
     human_edit = "human_edit"
+    restored = "restored"
 
 
 class ChapterVersion(UUIDMixin, Base):
     __tablename__ = "chapter_versions"
 
+    novel_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("novels.id", ondelete="CASCADE"), nullable=False, index=True
+    )
     chapter_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("chapters.id", ondelete="CASCADE"), nullable=False, index=True)
     version: Mapped[int] = mapped_column(Integer, nullable=False)
     content: Mapped[str] = mapped_column(Text, nullable=False)

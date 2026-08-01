@@ -36,6 +36,7 @@ export default function LongStoryChapterReaderPage() {
       queryClient.setQueryData(['chapters', novelId, chapterId], updatedChapter);
       queryClient.invalidateQueries({ queryKey: ['chapters', novelId] });
       queryClient.invalidateQueries({ queryKey: ['novels', novelId] });
+      queryClient.invalidateQueries({ queryKey: ['chapter-versions', novelId, chapterId] });
     },
   });
   const [isEditing, setIsEditing] = useState(false);

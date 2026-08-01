@@ -17,6 +17,7 @@ export function useSaveChapter(novelId: string, chapterId: string) {
       setDirty(false);
       updateChapter(chapterId, chapter);
       queryClient.invalidateQueries({ queryKey: ['chapters', novelId, chapterId] });
+      queryClient.invalidateQueries({ queryKey: ['chapter-versions', novelId, chapterId] });
     },
   });
 }

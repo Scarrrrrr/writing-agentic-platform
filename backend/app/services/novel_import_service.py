@@ -118,6 +118,7 @@ class NovelImportService:
             )
             chapter.versions.append(
                 ChapterVersion(
+                    novel_id=novel.id,
                     version=1,
                     content=body,
                     word_count=word_count,

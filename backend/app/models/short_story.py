@@ -1,8 +1,9 @@
 import enum
 import uuid
+from datetime import datetime
 from typing import TYPE_CHECKING
 
-from sqlalchemy import ForeignKey, Integer, String, Text
+from sqlalchemy import DateTime, ForeignKey, Integer, String, Text, UniqueConstraint, func
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -47,8 +48,48 @@ class ShortStoryDesign(UUIDMixin, TimestampMixin, Base):
     # === Generated body ===
     content: Mapped[str | None] = mapped_column(Text)
     word_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    current_version: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     status: Mapped[ShortStoryStatus] = mapped_column(String(50), default=ShortStoryStatus.designing, nullable=False)
     critique: Mapped[dict | None] = mapped_column(JSONB)
     metadata_: Mapped[dict] = mapped_column("metadata", JSONB, default=dict, nullable=False)
 
     novel: Mapped["Novel"] = relationship("Novel", back_populates="short_story_design")
+    versions: Mapped[list["ShortStoryVersion"]] = relationship(
+        "ShortStoryVersion",
+        back_populates="short_story",
+        cascade="all, delete-orphan",
+        order_by="ShortStoryVersion.version.desc()",
+    )
+
+
+class ShortStoryVersion(UUIDMixin, Base):
+    """Immutable snapshot created for every generated or manually saved body."""
+
+    __tablename__ = "short_story_versions"
+
+    short_story_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("short_story_designs.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    version: Mapped[int] = mapped_column(Integer, nullable=False)
+    content: Mapped[str] = mapped_column(Text, nullable=False)
+    word_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    source: Mapped[str] = mapped_column(String(50), nullable=False)
+    task_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("generation_tasks.id", ondelete="SET NULL"),
+    )
+    critique: Mapped[dict | None] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+    short_story: Mapped["ShortStoryDesign"] = relationship(
+        "ShortStoryDesign", back_populates="versions"
+    )
+
+    __table_args__ = (
+        UniqueConstraint("short_story_id", "version", name="uq_short_story_versions_number"),
+    )

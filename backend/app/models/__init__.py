@@ -3,7 +3,7 @@ from app.models.user import User
 from app.models.novel import Novel, NovelGenre, NovelStatus, WorkType
 from app.models.chapter import Chapter, ChapterStatus, ChapterVersion, GenerationSource, Annotation, AnnotationType
 from app.models.outline import Outline, OutlineVersion
-from app.models.short_story import ShortStoryDesign, ShortStoryStatus
+from app.models.short_story import ShortStoryDesign, ShortStoryStatus, ShortStoryVersion
 from app.models.character import Character, CharacterRole
 from app.models.world_setting import WorldSetting, WorldSettingCategory
 from app.models.knowledge import KnowledgeEmbedding, EmbeddingSourceType
@@ -17,7 +17,7 @@ __all__ = [
     "Novel", "NovelGenre", "NovelStatus", "WorkType",
     "Chapter", "ChapterStatus", "ChapterVersion", "GenerationSource", "Annotation", "AnnotationType",
     "Outline", "OutlineVersion",
-    "ShortStoryDesign", "ShortStoryStatus",
+    "ShortStoryDesign", "ShortStoryStatus", "ShortStoryVersion",
     "Character", "CharacterRole",
     "WorldSetting", "WorldSettingCategory",
     "KnowledgeEmbedding", "EmbeddingSourceType",

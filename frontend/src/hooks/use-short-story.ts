@@ -41,12 +41,38 @@ export function useUpdateShortStoryContent(novelId: string) {
       queryClient.setQueryData(['short-story', novelId], data);
       queryClient.invalidateQueries({ queryKey: ['novels', novelId] });
       queryClient.invalidateQueries({ queryKey: ['novels', 'list'] });
+      queryClient.invalidateQueries({ queryKey: ['short-story-versions', novelId] });
+    },
+  });
+}
+
+export function useShortStoryVersions(novelId: string) {
+  return useQuery({
+    queryKey: ['short-story-versions', novelId],
+    queryFn: () => api.shortStory.versions(novelId),
+    enabled: !!novelId,
+  });
+}
+
+export function useRestoreShortStoryVersion(novelId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (version: number) => api.shortStory.restoreVersion(novelId, version),
+    onSuccess: (data) => {
+      queryClient.setQueryData(['short-story', novelId], data);
+      queryClient.invalidateQueries({ queryKey: ['short-story-versions', novelId] });
+      queryClient.invalidateQueries({ queryKey: ['novels', novelId] });
+      queryClient.invalidateQueries({ queryKey: ['novels', 'list'] });
     },
   });
 }
 
 export function useGenerateShortStory(novelId: string) {
+  const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (params: ShortStoryGenerateParams) => api.shortStory.generate(novelId, params),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['generation-tasks'] });
+    },
   });
 }

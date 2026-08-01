@@ -15,6 +15,7 @@ from app.agent.nodes import (
 from app.core.litellm_client import UsageCollector, llm_client
 from app.core.streaming import stream_manager
 from app.database import get_db
+from app.dependencies import get_current_user_id
 from app.schemas.generation import (
     ContinueRequest, GenerateRequest, ResumeRequest,
     RewriteRequest, TaskResponse,
@@ -57,10 +58,28 @@ async def stream_generation(task_id: str):
     )
 
 
+@router.get("/generation/tasks", response_model=list[TaskResponse])
+async def list_generation_tasks(
+    task_type: str | None = None,
+    novel_id: str | None = None,
+    db: AsyncSession = Depends(get_db),
+    user_id: str = Depends(get_current_user_id),
+):
+    rows = await GenerationService(db).list_tasks(user_id, task_type, novel_id)
+    return [
+        TaskResponse.model_validate(task).model_copy(update={"novel_title": title})
+        for task, title in rows
+    ]
+
+
 @router.get("/generation/tasks/{task_id}", response_model=TaskResponse)
-async def get_task_status(task_id: str, db: AsyncSession = Depends(get_db)):
+async def get_task_status(
+    task_id: str,
+    db: AsyncSession = Depends(get_db),
+    user_id: str = Depends(get_current_user_id),
+):
     service = GenerationService(db)
-    task = await service.get_task(task_id)
+    task = await service.get_task(task_id, user_id)
     return TaskResponse.model_validate(task)
 
 

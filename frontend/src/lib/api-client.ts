@@ -4,7 +4,7 @@ import type { Novel, CreateNovelDTO, UpdateNovelDTO, NovelFilters, ImportNovelDT
 import type { Chapter, CreateChapterDTO, UpdateChapterDTO, ChapterVersion } from '@/types/chapter';
 import type { Character, CreateCharacterDTO, WorldSetting, CreateWorldSettingDTO } from '@/types/character';
 import type { GenerationTask, GenerateParams, ResumeData } from '@/types/generation';
-import type { ShortStoryDesign, AiDesignRequest, SaveDesignDTO, ShortStoryGenerateParams, UpdateShortStoryContentDTO } from '@/types/short-story';
+import type { ShortStoryDesign, ShortStoryVersion, AiDesignRequest, SaveDesignDTO, ShortStoryGenerateParams, UpdateShortStoryContentDTO } from '@/types/short-story';
 import type { PaginatedResponse, UsageStats, Outline, OutlineNode, StyleSample, StyleProfile, StyleAnalysisResponse, KnowledgeSearchResponse } from '@/types/api';
 
 const apiClient = axios.create({
@@ -75,6 +75,8 @@ export const api = {
       put(`/novels/${novelId}/chapters/reorder`, { chapter_ids: chapterIds }),
     versions: (novelId: string, chapterId: string) =>
       getItems<ChapterVersion>(`/novels/${novelId}/chapters/${chapterId}/versions`),
+    restoreVersion: (novelId: string, chapterId: string, version: number) =>
+      post<Chapter>(`/novels/${novelId}/chapters/${chapterId}/versions/${version}/restore`),
     diff: (novelId: string, chapterId: string, from: number, to: number) =>
       get(`/novels/${novelId}/chapters/${chapterId}/diff`, { from_version: from, to_version: to }),
   },
@@ -104,6 +106,8 @@ export const api = {
     delete: (novelId: string, settingId: string) => del(`/novels/${novelId}/world-settings/${settingId}`),
   },
   generation: {
+    list: (params?: { task_type?: string; novel_id?: string }) =>
+      get<GenerationTask[]>('/generation/tasks', params),
     generate: (novelId: string, chapterId: string, params: GenerateParams) =>
       post<GenerationTask>(`/novels/${novelId}/chapters/${chapterId}/generate`, params),
     resume: (taskId: string, data: ResumeData) =>
@@ -117,6 +121,10 @@ export const api = {
       put<ShortStoryDesign>(`/novels/${novelId}/short-story`, data),
     updateContent: (novelId: string, data: UpdateShortStoryContentDTO) =>
       patch<ShortStoryDesign>(`/novels/${novelId}/short-story/content`, data),
+    versions: (novelId: string) =>
+      get<ShortStoryVersion[]>(`/novels/${novelId}/short-story/versions`),
+    restoreVersion: (novelId: string, version: number) =>
+      post<ShortStoryDesign>(`/novels/${novelId}/short-story/versions/${version}/restore`),
     aiDesign: (novelId: string, data: AiDesignRequest) =>
       post<ShortStoryDesign>(`/novels/${novelId}/short-story/design`, data),
     generate: (novelId: string, params: ShortStoryGenerateParams) =>

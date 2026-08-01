@@ -72,11 +72,25 @@ class ChapterService:
         return chapters, total
 
     async def update(self, chapter_id: str, data: ChapterUpdate) -> Chapter:
-        chapter = await self.get_by_id(chapter_id)
+        chapter = (
+            await self.db.execute(
+                select(Chapter)
+                .where(Chapter.id == uuid.UUID(chapter_id))
+                .with_for_update()
+            )
+        ).scalar_one_or_none()
+        if not chapter:
+            raise NotFoundException("Chapter", chapter_id)
         update_data = data.model_dump(exclude_unset=True)
 
-        # If content is updated, also update word_count and save version
-        if "content" in update_data and update_data["content"]:
+        # Every actual body edit gets an immutable version, including clearing
+        # the body to an empty string.
+        has_content_change = (
+            "content" in update_data
+            and update_data["content"] is not None
+            and update_data["content"] != chapter.content
+        )
+        if has_content_change:
             content = update_data["content"]
             word_count = len(content)
             update_data["word_count"] = word_count
@@ -84,6 +98,7 @@ class ChapterService:
             # Save as new version
             new_version = chapter.current_version + 1
             version_record = ChapterVersion(
+                novel_id=chapter.novel_id,
                 chapter_id=chapter.id,
                 version=new_version,
                 content=content,
@@ -92,11 +107,14 @@ class ChapterService:
             )
             self.db.add(version_record)
             update_data["current_version"] = new_version
+            update_data["status"] = ChapterStatus.reviewing
 
         for key, value in update_data.items():
             setattr(chapter, key, value)
         await self.db.flush()
         await self.db.refresh(chapter)
+        if has_content_change:
+            await self._update_novel_stats(str(chapter.novel_id))
         return chapter
 
     async def delete(self, chapter_id: str) -> None:
@@ -122,17 +140,27 @@ class ChapterService:
         await self.db.flush()
         return sorted(chapters, key=lambda c: c.chapter_number)
 
-    async def get_versions(self, chapter_id: str) -> list[ChapterVersion]:
+    async def get_versions(self, novel_id: str, chapter_id: str) -> list[ChapterVersion]:
         result = await self.db.execute(
             select(ChapterVersion)
-            .where(ChapterVersion.chapter_id == uuid.UUID(chapter_id))
+            .where(
+                ChapterVersion.novel_id == uuid.UUID(novel_id),
+                ChapterVersion.chapter_id == uuid.UUID(chapter_id),
+            )
             .order_by(ChapterVersion.version.desc())
         )
         return list(result.scalars().all())
 
-    async def get_diff(self, chapter_id: str, from_version: int, to_version: int) -> dict:
+    async def get_diff(
+        self,
+        novel_id: str,
+        chapter_id: str,
+        from_version: int,
+        to_version: int,
+    ) -> dict:
         result = await self.db.execute(
             select(ChapterVersion).where(
+                ChapterVersion.novel_id == uuid.UUID(novel_id),
                 ChapterVersion.chapter_id == uuid.UUID(chapter_id),
                 ChapterVersion.version.in_([from_version, to_version]),
             )
@@ -158,6 +186,58 @@ class ChapterService:
                 diff_items.append({"type": "insert", "text": "".join(to_text[j1:j2])})
 
         return {"from_version": from_version, "to_version": to_version, "diff": diff_items}
+
+    async def restore_version(
+        self,
+        novel_id: str,
+        chapter_id: str,
+        version: int,
+    ) -> Chapter:
+        novel_uuid = uuid.UUID(novel_id)
+        chapter_uuid = uuid.UUID(chapter_id)
+        snapshot = (
+            await self.db.execute(
+                select(ChapterVersion).where(
+                    ChapterVersion.novel_id == novel_uuid,
+                    ChapterVersion.chapter_id == chapter_uuid,
+                    ChapterVersion.version == version,
+                )
+            )
+        ).scalar_one_or_none()
+        if not snapshot:
+            raise NotFoundException("ChapterVersion", str(version))
+
+        chapter = (
+            await self.db.execute(
+                select(Chapter)
+                .where(Chapter.id == chapter_uuid, Chapter.novel_id == novel_uuid)
+                .with_for_update()
+            )
+        ).scalar_one_or_none()
+        if not chapter:
+            raise NotFoundException("Chapter", chapter_id)
+
+        new_version = chapter.current_version + 1
+        self.db.add(
+            ChapterVersion(
+                novel_id=novel_uuid,
+                chapter_id=chapter_uuid,
+                version=new_version,
+                content=snapshot.content,
+                word_count=snapshot.word_count,
+                generation_source="restored",
+                critique_score=snapshot.critique_score,
+                critique_notes=snapshot.critique_notes,
+            )
+        )
+        chapter.content = snapshot.content
+        chapter.word_count = snapshot.word_count
+        chapter.current_version = new_version
+        chapter.status = ChapterStatus.reviewing
+        await self.db.flush()
+        await self.db.refresh(chapter)
+        await self._update_novel_stats(novel_id)
+        return chapter
 
     # --- Annotations ---
     async def create_annotation(self, chapter_id: str, novel_id: str, user_id: str, data: AnnotationCreate) -> Annotation:

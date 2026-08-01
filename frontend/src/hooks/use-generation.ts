@@ -4,7 +4,19 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api-client';
 import { useAgentStore } from '@/stores/agent-store';
 import { useNovelStore } from '@/stores/novel-store';
-import { WORKFLOW_NODES, type GenerateParams } from '@/types/generation';
+import { WORKFLOW_NODES, type GenerateParams, type GenerationTask } from '@/types/generation';
+
+const isTaskActive = (task: GenerationTask) =>
+  task.status === 'pending' || task.status === 'running' || task.status === 'interrupted';
+
+export function useGenerationTasks(params?: { task_type?: string; novel_id?: string }) {
+  return useQuery({
+    queryKey: ['generation-tasks', params],
+    queryFn: () => api.generation.list(params),
+    refetchInterval: (query) =>
+      (query.state.data ?? []).some(isTaskActive) ? 3000 : false,
+  });
+}
 
 export function useGenerate(novelId: string, chapterId: string) {
   const queryClient = useQueryClient();
@@ -52,7 +64,8 @@ export function useTaskStatus(taskId: string | null) {
     queryKey: ['generation-task', taskId],
     queryFn: () => api.generation.status(taskId!),
     enabled: !!taskId,
-    refetchInterval: 3000,
+    refetchInterval: (query) =>
+      query.state.data && isTaskActive(query.state.data) ? 3000 : false,
   });
 }
 

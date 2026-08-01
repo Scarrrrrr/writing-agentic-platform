@@ -20,6 +20,7 @@ class TaskResponse(BaseModel):
     id: UUID
     thread_id: str | None = None
     novel_id: UUID
+    novel_title: str | None = None
     chapter_id: UUID | None = None
     mode: str | None = Field(default=None, validation_alias="task_type")
     status: TaskStatus
@@ -32,6 +33,7 @@ class TaskResponse(BaseModel):
     model_used: str | None = None
     created_at: datetime
     updated_at: datetime
+    completed_at: datetime | None = None
 
     model_config = {"from_attributes": True, "populate_by_name": True}
 

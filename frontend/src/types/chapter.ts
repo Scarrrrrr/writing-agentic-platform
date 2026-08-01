@@ -15,11 +15,20 @@ export interface Chapter {
 
 export interface ChapterVersion {
   id: string;
+  novel_id: string;
   chapter_id: string;
   version: number;
   content: string;
   word_count: number;
-  generation_source?: string;
+  generation_source?:
+    | 'agent_initial'
+    | 'agent_regenerate'
+    | 'agent_revise'
+    | 'agent_rewrite'
+    | 'agent_continue'
+    | 'human_edit'
+    | 'restored'
+    | string;
   critique_score?: number;
   critique_notes?: string;
   created_at: string;

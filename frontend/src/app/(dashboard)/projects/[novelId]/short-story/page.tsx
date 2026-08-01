@@ -1,8 +1,9 @@
 'use client';
 
-import { useState, useEffect, useRef } from 'react';
-import { useParams } from 'next/navigation';
-import { Sparkles, Save, Wand2, Loader2, Feather } from 'lucide-react';
+import { useState } from 'react';
+import { useParams, useRouter } from 'next/navigation';
+import Link from 'next/link';
+import { Sparkles, Save, Wand2, Loader2, Feather, ListChecks } from 'lucide-react';
 import { toast } from 'sonner';
 import { useNovel } from '@/hooks/use-novel';
 import {
@@ -11,8 +12,7 @@ import {
   useSaveDesign,
   useGenerateShortStory,
 } from '@/hooks/use-short-story';
-import { useSSE } from '@/hooks/use-sse';
-import type { SSEEvent } from '@/types/api';
+import { useGenerationTasks } from '@/hooks/use-generation';
 import type { StoryBeat, SaveDesignDTO } from '@/types/short-story';
 import { GENRE_LABEL_MAP } from '@/types/novel';
 import { MODELS, DEFAULT_MODEL, DEFAULT_TEMPERATURE } from '@/lib/constants';
@@ -32,6 +32,7 @@ import {
 } from '@/components/ui/select';
 import { PageLoading } from '@/components/common/loading';
 import { AppBreadcrumb } from '@/components/layout/breadcrumb';
+import { ShortStoryVersionHistory } from '@/components/short-story/short-story-version-history';
 
 type BlueprintForm = {
   logline: string;
@@ -57,19 +58,14 @@ const EMPTY_FORM: BlueprintForm = {
   structure: [],
 };
 
-const NODE_LABELS: Record<string, string> = {
-  write_story: '撰写正文',
-  critique_story: '质量审校',
-  revise_story: '修订润色',
-  save_version: '保存成稿',
-};
-
 export default function ShortStoryWorkspacePage() {
   const params = useParams();
+  const router = useRouter();
   const novelId = params.novelId as string;
 
   const { data: novel, isLoading: novelLoading } = useNovel(novelId);
-  const { data: design, isLoading: designLoading, refetch } = useShortStory(novelId);
+  const { data: design, isLoading: designLoading } = useShortStory(novelId);
+  const { data: generationTasks } = useGenerationTasks({ task_type: 'short_story', novel_id: novelId });
   const aiDesign = useAiDesign(novelId);
   const saveDesign = useSaveDesign(novelId);
   const generate = useGenerateShortStory(novelId);
@@ -81,13 +77,10 @@ export default function ShortStoryWorkspacePage() {
   const [model, setModel] = useState(DEFAULT_MODEL);
   const [temperature, setTemperature] = useState(DEFAULT_TEMPERATURE);
 
-  // Generation streaming state
-  const [taskId, setTaskId] = useState<string | null>(null);
-  const [streaming, setStreaming] = useState(false);
   const [body, setBody] = useState('');
-  const [activeNode, setActiveNode] = useState<string | null>(null);
-  const [doneNodes, setDoneNodes] = useState<string[]>([]);
-  const bodyRef = useRef<HTMLDivElement>(null);
+  const activeTask = generationTasks?.find((task) =>
+    task.status === 'pending' || task.status === 'running' || task.status === 'interrupted'
+  );
 
   // Re-hydrate the blueprint form from the server design during render whenever
   // it changes (keyed on updated_at — covers initial load, AI design, and save).
@@ -107,51 +100,8 @@ export default function ShortStoryWorkspacePage() {
       target_word_count: design.target_word_count ? String(design.target_word_count) : '',
       structure: Array.isArray(design.structure) ? design.structure : [],
     });
-    if (design.content && !streaming) setBody(design.content);
+    if (design.content) setBody(design.content);
   }
-
-  useEffect(() => {
-    if (streaming && bodyRef.current) {
-      bodyRef.current.scrollTop = bodyRef.current.scrollHeight;
-    }
-  }, [body, streaming]);
-
-  const handleSSE = (event: SSEEvent) => {
-    const data = event.data as Record<string, unknown>;
-    switch (event.type) {
-      case 'token':
-        setBody((prev) => prev + String(data.text ?? ''));
-        break;
-      case 'node_start':
-        setActiveNode(String(data.node ?? ''));
-        break;
-      case 'node_complete':
-        setDoneNodes((prev) => {
-          const n = String(data.node ?? '');
-          return prev.includes(n) ? prev : [...prev, n];
-        });
-        break;
-      case 'complete':
-        setStreaming(false);
-        setActiveNode(null);
-        setTaskId(null);
-        toast.success('短篇生成完成！');
-        refetch();
-        break;
-      case 'error':
-        setStreaming(false);
-        setActiveNode(null);
-        setTaskId(null);
-        toast.error('生成失败：' + String(data.message ?? '未知错误'));
-        break;
-    }
-  };
-
-  useSSE({
-    url: taskId ? `/generation/tasks/${taskId}/stream` : '',
-    onEvent: handleSSE,
-    enabled: !!taskId,
-  });
 
   const buildPayload = (): SaveDesignDTO => ({
     logline: form.logline || null,
@@ -201,15 +151,11 @@ export default function ShortStoryWorkspacePage() {
       toast.error('保存设计失败：' + (err as Error).message);
       return;
     }
-    setBody('');
-    setDoneNodes([]);
-    setActiveNode(null);
-    setStreaming(true);
     try {
-      const task = await generate.mutateAsync({ auto_revise: true, model, temperature });
-      setTaskId(task.id);
+      await generate.mutateAsync({ auto_revise: true, model, temperature });
+      toast.success('已提交后台生成，你可以继续处理其他内容');
+      router.push('/tasks');
     } catch (err) {
-      setStreaming(false);
       toast.error('启动生成失败：' + (err as Error).message);
     }
   };
@@ -318,9 +264,9 @@ export default function ShortStoryWorkspacePage() {
             <CardTitle className="flex items-center gap-2 text-base">
               <Feather className="h-4 w-4" /> 正文成稿
             </CardTitle>
-            <Button onClick={handleGenerate} disabled={streaming || !form.logline}>
-              {streaming ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
-              <span className="ml-1">{streaming ? '生成中…' : '一键成文'}</span>
+            <Button onClick={handleGenerate} disabled={!!activeTask || generate.isPending || !form.logline}>
+              {activeTask || generate.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
+              <span className="ml-1">{activeTask ? '后台生成中…' : generate.isPending ? '提交中…' : '一键成文'}</span>
             </Button>
           </CardHeader>
           <CardContent className="space-y-4">
@@ -328,7 +274,7 @@ export default function ShortStoryWorkspacePage() {
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
                 <Label className="text-xs">模型</Label>
-                <Select value={model} onValueChange={(v) => setModel(v ?? DEFAULT_MODEL)} disabled={streaming}>
+                <Select value={model} onValueChange={(v) => setModel(v ?? DEFAULT_MODEL)} disabled={!!activeTask}>
                   <SelectTrigger className="h-8 text-sm">
                     <SelectValue />
                   </SelectTrigger>
@@ -348,34 +294,28 @@ export default function ShortStoryWorkspacePage() {
                   step="0.1"
                   value={temperature}
                   onChange={(e) => setTemperature(parseFloat(e.target.value))}
-                  disabled={streaming}
+                  disabled={!!activeTask}
                   className="w-full"
                 />
               </div>
             </div>
 
-            {/* 节点进度 */}
-            {(streaming || doneNodes.length > 0) && (
-              <div className="flex flex-wrap gap-2">
-                {['write_story', 'critique_story', 'revise_story', 'save_version'].map((node) => {
-                  const done = doneNodes.includes(node);
-                  const active = activeNode === node;
-                  return (
-                    <Badge
-                      key={node}
-                      variant={done ? 'default' : active ? 'secondary' : 'outline'}
-                      className={active ? 'animate-pulse' : ''}
-                    >
-                      {active && <Loader2 className="h-3 w-3 mr-1 animate-spin" />}
-                      {NODE_LABELS[node] ?? node}
-                    </Badge>
-                  );
-                })}
+            {activeTask && (
+              <div className="flex items-center justify-between gap-3 rounded-md border bg-muted/30 p-3 text-sm">
+                <div className="flex items-center gap-2">
+                  <Loader2 className="h-4 w-4 animate-spin text-primary" />
+                  <span>正文正在后台生成，离开本页面不会中断。</span>
+                </div>
+                <Link href="/tasks">
+                  <Button size="sm" variant="outline">
+                    <ListChecks className="mr-1 h-4 w-4" />查看任务
+                  </Button>
+                </Link>
               </div>
             )}
 
             {/* 评分 */}
-            {critique && !streaming && (
+            {critique && !activeTask && (
               <div className="grid grid-cols-5 gap-2 text-center">
                 <Score label="综合" value={critique.overall_score} />
                 <Score label="立意" value={critique.theme_score} />
@@ -386,7 +326,6 @@ export default function ShortStoryWorkspacePage() {
             )}
 
             <div
-              ref={bodyRef}
               className="max-h-[60vh] overflow-auto rounded-md border bg-muted/30 p-4 whitespace-pre-wrap text-sm leading-relaxed"
             >
               {body || <span className="text-muted-foreground">点击「一键成文」，AI 将根据设计蓝图一次性写出完整短篇。</span>}
@@ -397,6 +336,11 @@ export default function ShortStoryWorkspacePage() {
           </CardContent>
         </Card>
       </div>
+
+      <ShortStoryVersionHistory
+        novelId={novelId}
+        currentVersion={design?.current_version ?? 0}
+      />
     </div>
   );
 }

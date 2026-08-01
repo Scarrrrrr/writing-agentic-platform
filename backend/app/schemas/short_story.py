@@ -52,10 +52,25 @@ class ShortStoryDesignResponse(BaseModel):
     target_word_count: int | None = None
     content: str | None = None
     word_count: int
+    current_version: int
     status: ShortStoryStatus
     critique: dict | None = None
     created_at: datetime
     updated_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class ShortStoryVersionResponse(BaseModel):
+    id: UUID
+    short_story_id: UUID
+    version: int
+    content: str
+    word_count: int
+    source: str
+    task_id: UUID | None = None
+    critique: dict | None = None
+    created_at: datetime
 
     model_config = {"from_attributes": True}
 
