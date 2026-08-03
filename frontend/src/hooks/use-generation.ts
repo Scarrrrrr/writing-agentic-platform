@@ -9,12 +9,28 @@ import { WORKFLOW_NODES, type GenerateParams, type GenerationTask } from '@/type
 const isTaskActive = (task: GenerationTask) =>
   task.status === 'pending' || task.status === 'running' || task.status === 'interrupted';
 
-export function useGenerationTasks(params?: { task_type?: string; novel_id?: string }) {
+export function useGenerationTasks(
+  params?: { task_type?: string; novel_id?: string },
+  options?: { poll?: boolean },
+) {
+  // Polling is the fallback channel. Callers watching a single task over SSE
+  // pass `poll: false` and only fall back to it if that connection drops.
+  const poll = options?.poll ?? true;
   return useQuery({
     queryKey: ['generation-tasks', params],
     queryFn: () => api.generation.list(params),
     refetchInterval: (query) =>
-      (query.state.data ?? []).some(isTaskActive) ? 3000 : false,
+      poll && (query.state.data ?? []).some(isTaskActive) ? 3000 : false,
+  });
+}
+
+export function useCancelGenerationTask() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (taskId: string) => api.generation.cancel(taskId),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['generation-tasks'] });
+    },
   });
 }
 

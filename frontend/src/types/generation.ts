@@ -96,3 +96,14 @@ export const WORKFLOW_NODES: WorkflowNode[] = [
   { id: 'update_memory', name: 'update_memory', label: '更新记忆', status: 'pending' },
   { id: 'save_version', name: 'save_version', label: '保存版本', status: 'pending' },
 ];
+
+/**
+ * Short-story pipeline nodes. Its SSE stream carries node events only — no
+ * tokens — so these labels are the whole live progress readout.
+ */
+export const SHORT_STORY_NODE_MAP: Record<string, string> = {
+  write_story: '正在撰写正文',
+  critique_story: '正在评审',
+  revise_story: '正在修订',
+  save_version: '正在保存',
+};

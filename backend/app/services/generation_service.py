@@ -169,6 +169,44 @@ class GenerationService:
         logger.error("generation_task_failed", task_id=task_id, error=str(error))
         return task
 
+    async def reap_orphaned_tasks(self) -> int:
+        """Fail tasks left active by a previous process, returning how many were reaped.
+
+        Generation runs as an in-process asyncio task, so a restart (reload,
+        crash, Ctrl-C) kills the coroutine before its except-branch can run and
+        the row stays `running` forever — which keeps polling clients refetching
+        every few seconds with nothing left to wait for. No process can pick that
+        work back up, so it is failed at startup. `interrupted` is deliberately
+        left alone: it is a persisted human-in-the-loop checkpoint, not an orphan.
+        """
+        orphans = (
+            (
+                await self.db.execute(
+                    select(GenerationTask).where(
+                        GenerationTask.status.in_((TaskStatus.pending, TaskStatus.running))
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
+        for task in orphans:
+            await self.fail_task(str(task.id), RuntimeError("服务重启导致任务中断，请重新发起"))
+            # fail_task resets short-story design status but not the chapter it
+            # locked into `generating`, which would otherwise block the editor.
+            if task.chapter_id:
+                chapter = (
+                    await self.db.execute(select(Chapter).where(Chapter.id == task.chapter_id))
+                ).scalar_one_or_none()
+                if chapter and chapter.status == ChapterStatus.generating:
+                    chapter.status = (
+                        ChapterStatus.reviewing if chapter.content else ChapterStatus.draft
+                    )
+        await self.db.flush()
+        if orphans:
+            logger.warning("orphaned_tasks_reaped", count=len(orphans))
+        return len(orphans)
+
     async def complete_task(self, task_id: str, content: str) -> GenerationTask:
         """Complete a generation task and save the chapter version."""
         task = await self.get_task(task_id)
@@ -219,6 +257,8 @@ class GenerationService:
             raise ValidationException(f"Cannot cancel task in {task.status.value} status")
 
         task.status = TaskStatus.cancelled
+        task.current_node = None
+        task.completed_at = datetime.now(timezone.utc)
 
         # Reset chapter status
         if task.chapter_id:
@@ -228,6 +268,18 @@ class GenerationService:
             chapter = chapter_result.scalar_one_or_none()
             if chapter:
                 chapter.status = ChapterStatus.draft
+
+        # Short stories have no chapter row; their workspace reads the design.
+        if task.task_type == "short_story":
+            design = (
+                await self.db.execute(
+                    select(ShortStoryDesign).where(ShortStoryDesign.novel_id == task.novel_id)
+                )
+            ).scalar_one_or_none()
+            if design:
+                design.status = (
+                    ShortStoryStatus.reviewing if design.content else ShortStoryStatus.designing
+                )
 
         await self.db.flush()
         await self.db.refresh(task)

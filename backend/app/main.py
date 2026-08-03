@@ -6,6 +6,8 @@ from fastapi.responses import JSONResponse
 
 from app.config import settings
 from app.core.exceptions import AppException
+from app.database import async_session_factory
+from app.services.generation_service import GenerationService
 from app.api.v1 import novels, chapters, outlines, characters, world_settings, knowledge, generation, styles, usage, short_stories
 
 logger = structlog.get_logger()
@@ -14,6 +16,15 @@ logger = structlog.get_logger()
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     logger.info("app_startup", app_name=settings.APP_NAME)
+    # Background generation lives in this process only, so anything still marked
+    # active belongs to a previous run and can never finish.
+    try:
+        async with async_session_factory() as db:
+            reaped = await GenerationService(db).reap_orphaned_tasks()
+            await db.commit()
+        logger.info("orphaned_tasks_startup_reap", count=reaped)
+    except Exception as exc:  # A stale row must never block the app from booting.
+        logger.error("orphaned_tasks_startup_reap_failed", error=str(exc))
     yield
     logger.info("app_shutdown")
 

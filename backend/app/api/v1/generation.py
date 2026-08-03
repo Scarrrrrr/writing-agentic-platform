@@ -1,5 +1,6 @@
 import asyncio
 import uuid
+from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends
 from fastapi.responses import StreamingResponse
@@ -13,9 +14,11 @@ from app.agent.nodes import (
     update_memory_node,
 )
 from app.core.litellm_client import UsageCollector, llm_client
-from app.core.streaming import stream_manager
+from app.core.streaming import SSEEvent, stream_manager
+from app.core.task_registry import task_registry
 from app.database import get_db
 from app.dependencies import get_current_user_id
+from app.models.generation import TaskStatus
 from app.schemas.generation import (
     ContinueRequest, GenerateRequest, ResumeRequest,
     RewriteRequest, TaskResponse,
@@ -39,16 +42,39 @@ async def generate_chapter(
 
     # Create SSE stream and start generation in background
     stream_manager.create_stream(str(task.id))
-    asyncio.create_task(_run_generation(str(task.id), novel_id, chapter_id, data))
+    runner = asyncio.create_task(_run_generation(str(task.id), novel_id, chapter_id, data))
+    task_registry.register(str(task.id), runner)
 
     return TaskResponse.model_validate(task)
 
 
 @router.get("/generation/tasks/{task_id}/stream")
-async def stream_generation(task_id: str):
-    """SSE streaming endpoint for generation tasks."""
+async def stream_generation(task_id: str, db: AsyncSession = Depends(get_db)):
+    """SSE streaming endpoint for generation tasks.
+
+    Chapter generation buffers producer-side, so it just drains that queue.
+    Background jobs (short story) keep no buffer and are consumed through a
+    subscriber-owned stream, node events only — the client is expected to come
+    and go, and the finished body is fetched from the database, not replayed.
+    """
+    task = await GenerationService(db).get_task(task_id)
+    # Read everything needed up front: the session is torn down before the
+    # streaming body runs, so the ORM object must not be touched inside it.
+    task_type = task.task_type
+    is_active = task.status in (TaskStatus.pending, TaskStatus.running, TaskStatus.interrupted)
+    error_message = task.error_message
+    novel_id = str(task.novel_id)
+    word_count = (task.result_data or {}).get("word_count", 0)
+
+    if task_type != "short_story":
+        events = stream_manager.stream_events(task_id)
+    elif is_active:
+        events = stream_manager.subscribe_events(task_id, include_tokens=False)
+    else:
+        events = _terminal_event(task_id, novel_id, word_count, error_message)
+
     return StreamingResponse(
-        stream_manager.stream_events(task_id),
+        events,
         media_type="text/event-stream",
         headers={
             "Cache-Control": "no-cache",
@@ -56,6 +82,25 @@ async def stream_generation(task_id: str):
             "X-Accel-Buffering": "no",
         },
     )
+
+
+async def _terminal_event(
+    task_id: str, novel_id: str, word_count: int, error_message: str | None
+):
+    """Close out a client that connected after the task already finished."""
+    if error_message:
+        yield SSEEvent("error", {
+            "error_code": "GENERATION_ERROR",
+            "message": error_message,
+            "retryable": True,
+        }).to_sse()
+    else:
+        yield SSEEvent("complete", {
+            "chapter_id": novel_id,
+            "version": 1,
+            "word_count": word_count,
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+        }).to_sse()
 
 
 @router.get("/generation/tasks", response_model=list[TaskResponse])
@@ -95,6 +140,11 @@ async def resume_task(task_id: str, data: ResumeRequest, db: AsyncSession = Depe
 async def cancel_task(task_id: str, db: AsyncSession = Depends(get_db)):
     service = GenerationService(db)
     task = await service.cancel_task(task_id)
+    await db.commit()
+    # Persisting `cancelled` is not enough on its own: without interrupting the
+    # coroutine it would keep calling the LLM and overwrite the row on finish.
+    # A miss here is fine — the row is already terminal either way.
+    task_registry.cancel(task_id)
     return TaskResponse.model_validate(task)
 
 
@@ -265,9 +315,16 @@ async def _run_generation(task_id: str, novel_id: str, chapter_id: str, data: Ge
             await NovelService(db).update_stats(novel_id)
             await db.commit()
 
-        await stream_manager.emit_complete(task_id, chapter_id, 1, len(content))
         await stream_manager.emit_node_complete(task_id, "save_version")
+        await stream_manager.emit_complete(task_id, chapter_id, 1, len(content))
 
+    except asyncio.CancelledError:
+        # The cancel endpoint already persisted the terminal status; only the
+        # client still needs telling. Re-raise so the loop sees a real cancel.
+        await stream_manager.emit_error(
+            task_id, "GENERATION_CANCELLED", "任务已停止", retryable=False
+        )
+        raise
     except Exception as e:
         await stream_manager.emit_error(task_id, "GENERATION_ERROR", str(e), retryable=True)
     finally:

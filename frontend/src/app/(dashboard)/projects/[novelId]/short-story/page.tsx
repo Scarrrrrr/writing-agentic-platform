@@ -1,11 +1,14 @@
 'use client';
 
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
+import { useQueryClient } from '@tanstack/react-query';
 import { Sparkles, Save, Wand2, Loader2, Feather, ListChecks } from 'lucide-react';
 import { toast } from 'sonner';
 import { useNovel } from '@/hooks/use-novel';
+import { useSSE } from '@/hooks/use-sse';
+import type { SSEEvent } from '@/types/api';
 import {
   useShortStory,
   useAiDesign,
@@ -14,6 +17,7 @@ import {
 } from '@/hooks/use-short-story';
 import { useGenerationTasks } from '@/hooks/use-generation';
 import type { StoryBeat, SaveDesignDTO } from '@/types/short-story';
+import { SHORT_STORY_NODE_MAP } from '@/types/generation';
 import { GENRE_LABEL_MAP } from '@/types/novel';
 import { MODELS, DEFAULT_MODEL, DEFAULT_TEMPERATURE } from '@/lib/constants';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -63,9 +67,15 @@ export default function ShortStoryWorkspacePage() {
   const router = useRouter();
   const novelId = params.novelId as string;
 
+  const queryClient = useQueryClient();
   const { data: novel, isLoading: novelLoading } = useNovel(novelId);
   const { data: design, isLoading: designLoading } = useShortStory(novelId);
-  const { data: generationTasks } = useGenerationTasks({ task_type: 'short_story', novel_id: novelId });
+  // SSE is the progress channel; polling only resumes if that connection breaks.
+  const [streamBroken, setStreamBroken] = useState(false);
+  const { data: generationTasks } = useGenerationTasks(
+    { task_type: 'short_story', novel_id: novelId },
+    { poll: streamBroken },
+  );
   const aiDesign = useAiDesign(novelId);
   const saveDesign = useSaveDesign(novelId);
   const generate = useGenerateShortStory(novelId);
@@ -81,6 +91,42 @@ export default function ShortStoryWorkspacePage() {
   const activeTask = generationTasks?.find((task) =>
     task.status === 'pending' || task.status === 'running' || task.status === 'interrupted'
   );
+
+  // The backend publishes node-level progress only — the finished body is read
+  // back from the database, never replayed token by token over this stream.
+  const [stage, setStage] = useState<string | null>(null);
+  const handleStreamEvent = useCallback(
+    (event: SSEEvent) => {
+      const data = event.data as { node?: string; message?: string } | undefined;
+      switch (event.type) {
+        case 'node_start':
+          setStage(data?.node ?? null);
+          break;
+        case 'complete':
+          setStage(null);
+          setStreamBroken(false);
+          queryClient.invalidateQueries({ queryKey: ['generation-tasks'] });
+          queryClient.invalidateQueries({ queryKey: ['short-story', novelId] });
+          queryClient.invalidateQueries({ queryKey: ['short-story-versions', novelId] });
+          toast.success('正文已生成');
+          break;
+        case 'error':
+          setStage(null);
+          queryClient.invalidateQueries({ queryKey: ['generation-tasks'] });
+          toast.error(data?.message ?? '生成失败');
+          break;
+      }
+    },
+    [novelId, queryClient],
+  );
+
+  useSSE({
+    url: `/generation/tasks/${activeTask?.id}/stream`,
+    onEvent: handleStreamEvent,
+    onError: () => setStreamBroken(true),
+    enabled: !!activeTask?.id,
+    autoReconnect: true,
+  });
 
   // Re-hydrate the blueprint form from the server design during render whenever
   // it changes (keyed on updated_at — covers initial load, AI design, and save).
@@ -152,6 +198,7 @@ export default function ShortStoryWorkspacePage() {
       return;
     }
     try {
+      setStreamBroken(false); // give SSE a fresh chance on the new task
       await generate.mutateAsync({ auto_revise: true, model, temperature });
       toast.success('已提交后台生成，你可以继续处理其他内容');
       router.push('/tasks');
@@ -304,7 +351,10 @@ export default function ShortStoryWorkspacePage() {
               <div className="flex items-center justify-between gap-3 rounded-md border bg-muted/30 p-3 text-sm">
                 <div className="flex items-center gap-2">
                   <Loader2 className="h-4 w-4 animate-spin text-primary" />
-                  <span>正文正在后台生成，离开本页面不会中断。</span>
+                  <span>
+                    {stage ? `${SHORT_STORY_NODE_MAP[stage] ?? stage}…` : '正文正在后台生成'}
+                    ，离开本页面不会中断。
+                  </span>
                 </div>
                 <Link href="/tasks">
                   <Button size="sm" variant="outline">

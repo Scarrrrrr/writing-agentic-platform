@@ -14,6 +14,7 @@ from app.agent.short_story_nodes import (
 )
 from app.core.litellm_client import UsageCollector, llm_client
 from app.core.streaming import stream_manager
+from app.core.task_registry import task_registry
 from app.database import get_db
 from app.schemas.generation import TaskResponse
 from app.schemas.short_story import (
@@ -122,10 +123,12 @@ async def generate_short_story(
     task = await GenerationService(db).create_short_story_task(novel_id, data.model_dump())
     await db.commit()
 
-    # Short-story generation is tracked through the persisted task row. Do not
-    # create an in-memory token queue: users are expected to leave this page,
-    # and an unconsumed full-story stream would retain every token in memory.
-    asyncio.create_task(_run_short_story_generation(str(task.id), novel_id, data))
+    # No producer-side queue here on purpose: users are expected to leave this
+    # page, and an unconsumed full-story stream would retain every token in
+    # memory. Progress is published to whoever is currently subscribed to the
+    # task's SSE stream (node events only) and persisted on the task row.
+    runner = asyncio.create_task(_run_short_story_generation(str(task.id), novel_id, data))
+    task_registry.register(str(task.id), runner)
 
     return TaskResponse.model_validate(task)
 
@@ -206,9 +209,16 @@ async def _run_short_story_generation(task_id: str, novel_id: str, data: ShortSt
             await GenerationService(db).complete_short_story_task(task_id, content, critique)
             await db.commit()
 
-        await stream_manager.emit_complete(task_id, novel_id, 1, len(content))
         await stream_manager.emit_node_complete(task_id, "save_version")
+        # Terminal event goes last: subscribers close their stream on it.
+        await stream_manager.emit_complete(task_id, novel_id, 1, len(content))
 
+    except asyncio.CancelledError:
+        # The cancel endpoint owns the row status; just close out the client.
+        await stream_manager.emit_error(
+            task_id, "GENERATION_CANCELLED", "任务已停止", retryable=False
+        )
+        raise
     except Exception as e:
         async with async_session_factory() as db:
             await GenerationService(db).fail_task(task_id, e)
